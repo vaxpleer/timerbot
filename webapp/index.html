@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Таймеры и события</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #17212b);
+      --sec: var(--tg-theme-secondary-bg-color, #232e3c);
+      --text: var(--tg-theme-text-color, #ffffff);
+      --hint: var(--tg-theme-hint-color, #8a9aa9);
+      --btn: var(--tg-theme-button-color, #5288c1);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --danger: #e05252;
+      --accent: #f5a623;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+    header { padding: 16px; font-weight: 700; font-size: 20px; text-align: center; }
+    .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--sec); border-top: 1px solid rgba(255,255,255,0.08); z-index: 10; }
+    .tab { flex: 1; text-align: center; padding: 12px 4px; font-size: 13px; color: var(--hint); cursor: pointer; border: none; background: none; }
+    .tab.active { color: var(--btn); font-weight: 600; }
+    .container { padding: 12px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .card { background: var(--sec); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .nearest-title { font-size: 16px; color: var(--hint); margin-bottom: 6px; }
+    .nearest-name { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+    .countdown { font-size: 24px; font-weight: 800; color: var(--btn); margin: 8px 0; }
+    .date-sub { font-size: 13px; color: var(--hint); }
+    button.primary, button.secondary, button.danger { border: none; border-radius: 10px; padding: 10px 14px; font-size: 15px; cursor: pointer; margin-top: 8px; }
+    button.primary { background: var(--btn); color: var(--btn-text); width: 100%; }
+    button.secondary { background: rgba(255,255,255,0.08); color: var(--text); }
+    button.danger { background: var(--danger); color: #fff; }
+    input, select { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: var(--bg); color: var(--text); margin-top: 6px; margin-bottom: 10px; font-size: 15px; }
+    label { font-size: 13px; color: var(--hint); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .timer-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .timer-actions button { flex: 1; margin-top: 0; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgba(245,166,35,0.2); color: var(--accent); margin-left: 6px; }
+    .form-box { display: none; }
+    .form-box.open { display: block; }
+  </style>
+</head>
+<body>
+  <header>⏱ Таймеры и события</header>
+
+  <div class="container">
+    <!-- Главная -->
+    <div id="sec-home" class="section active">
+      <div class="card">
+        <div class="nearest-title">Ближайшее событие</div>
+        <div id="nearest-name" class="nearest-name">Загрузка...</div>
+        <div id="nearest-countdown" class="countdown">—</div>
+        <div id="nearest-date" class="date-sub"></div>
+        <div id="nearest-actions" style="margin-top:10px;"></div>
+      </div>
+      <button class="secondary" onclick="switchTab('search')">🔍 Найти событие</button>
+      <button class="secondary" onclick="switchTab('my')">⭐ Мои таймеры</button>
+    </div>
+
+    <!-- Поиск -->
+    <div id="sec-search" class="section">
+      <div class="card">
+        <input id="search-input" type="text" placeholder="Поиск праздников и событий..." oninput="renderSearch()" />
+      </div>
+      <div id="search-results"></div>
+    </div>
+
+    <!-- Мои таймеры -->
+    <div id="sec-my" class="section">
+      <button class="primary" onclick="toggleForm()">+ Создать свой таймер</button>
+      <div id="create-form" class="card form-box" style="margin-top:12px;">
+        <label>Название</label>
+        <input id="f-title" type="text" placeholder="Например, отпуск" />
+        <div class="row">
+          <div>
+            <label>Дата</label>
+            <input id="f-date" type="date" />
+          </div>
+          <div>
+            <label>Время</label>
+            <input id="f-time" type="time" />
+          </div>
+        </div>
+        <label>Напоминания</label>
+        <select id="f-remind">
+          <option value="0">Без напоминаний</option>
+          <option value="60">Каждый час (60 мин)</option>
+          <option value="1440">Каждый день (1440 мин)</option>
+          <option value="10">Каждые 10 минут</option>
+          <option value="1">Каждую минуту (тест)</option>
+        </select>
+        <button class="primary" onclick="createTimer()">Сохранить таймер</button>
+      </div>
+      <div id="my-list"></div>
+    </div>
+
+    <!-- Автор / помощь -->
+    <div id="sec-more" class="section">
+      <div class="card">
+        <h3>Поддержать автора</h3>
+        <p class="date-sub">Отправит счёт на 50 ⭐ (Telegram Stars) прямо в чат с ботом.</p>
+        <button class="primary" onclick="donate()">⭐ Поддержать звёздами</button>
+      </div>
+      <div class="card">
+        <h3>Нашли баг?</h3>
+        <p class="date-sub">Нажмите кнопку — бот откроет чат и попросит описать ошибку.</p>
+        <button class="secondary" onclick="reportError()">🐞 Сообщить об ошибке</button>
+      </div>
+      <div class="card">
+        <h3>Напоминания</h3>
+        <p class="date-sub">Бот пишет в этот чат с частотой, выбранной у таймера в избранном.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Нижние вкладки -->
+  <div class="tabs">
+    <button class="tab active" data-tab="home" onclick="switchTab('home')">Главная</button>
+    <button class="tab" data-tab="search" onclick="switchTab('search')">Поиск</button>
+    <button class="tab" data-tab="my" onclick="switchTab('my')">Мои</button>
+    <button class="tab" data-tab="more" onclick="switchTab('more')">Автор</button>
+  </div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+
+let state = { timers: [], presets: [], nearest: null };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Init-Data": tg.initData || "",
+      ...(opts.headers || {})
+    }
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(txt || res.statusText);
+  }
+  return res.json();
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".section").forEach(el => el.classList.remove("active"));
+  document.getElementById("sec-" + name).classList.add("active");
+  document.querySelectorAll(".tab").forEach(el => {
+    el.classList.toggle("active", el.dataset.tab === name);
+  });
+}
+
+function formatRemaining(targetStr) {
+  const diff = new Date(targetStr).getTime() - Date.now();
+  if (isNaN(diff)) return "—";
+  if (diff <= 0) return "Событие наступило!";
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  return `${d} д. ${h} ч. ${m} м. ${s} с.`;
+}
+
+function formatDateRu(iso) {
+  try {
+    return new Date(iso).toLocaleString("ru-RU", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit"
+    });
+  } catch { return iso; }
+}
+
+async function loadBootstrap() {
+  try {
+    const data = await api("/api/bootstrap");
+    state.timers = data.timers || [];
+    state.presets = data.presets || [];
+    state.nearest = data.nearest;
+    renderHome();
+    renderSearch();
+    renderMyTimers();
+  } catch (e) {
+    document.getElementById("nearest-name").textContent = "Ошибка загрузки";
+    console.error(e);
+  }
+}
+
+function renderHome() {
+  const n = state.nearest;
+  const nameEl = document.getElementById("nearest-name");
+  const cdEl = document.getElementById("nearest-countdown");
+  const dateEl = document.getElementById("nearest-date");
+  const actionsEl = document.getElementById("nearest-actions");
+
+  if (!n) {
+    nameEl.textContent = "Пока нет событий";
+    cdEl.textContent = "—";
+    dateEl.textContent = "";
+    actionsEl.innerHTML = "";
+    return;
+  }
+
+  nameEl.innerHTML = n.title + (n.source === "favorite" ? '<span class="badge">в избранном</span>' : '');
+  cdEl.textContent = formatRemaining(n.target_date);
+  cdEl.dataset.target = n.target_date;
+  dateEl.textContent = "Дата: " + formatDateRu(n.target_date);
+
+  if (n.source === "preset") {
+    actionsEl.innerHTML = `<button class="primary" onclick="addPreset(${n.id})">⭐ Добавить в избранное</button>`;
+  } else {
+    actionsEl.innerHTML = `<button class="secondary" onclick="switchTab('my')">Настроить напоминания</button>`;
+  }
+}
+
+function renderSearch() {
+  const q = (document.getElementById("search-input").value || "").toLowerCase().trim();
+  const container = document.getElementById("search-results");
+  const favoriteTitles = new Set(state.timers.filter(t => t.is_favorite).map(t => t.title));
+
+  const filtered = state.presets.filter(p =>
+    !q || p.title.toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q)
+  );
+
+  container.innerHTML = filtered.map(p => `
+    <div class="card">
+      <div style="font-weight:600;font-size:16px;">${p.title}</div>
+      <div class="date-sub">${formatDateRu(p.target_date)}</div>
+      <div class="countdown" data-target="${p.target_date}" style="font-size:18px;">${formatRemaining(p.target_date)}</div>
+      ${favoriteTitles.has(p.title)
+        ? `<button class="secondary" disabled>Уже в избранном</button>`
+        : `<button class="primary" onclick="addPreset(${p.id})">⭐ Добавить в избранное</button>`}
+    </div>
+  `).join("") || `<div class="card">Ничего не найдено</div>`;
+}
+
+async function addPreset(presetId) {
+  try {
+    await api("/api/timers", {
+      method: "POST",
+      body: JSON.stringify({ preset_id: presetId, reminder_interval: 1440, is_favorite: true })
+    });
+    tg.showAlert("Добавлено в избранное! Напоминание по умолчанию: раз в день.");
+    await loadBootstrap();
+  } catch (e) {
+    tg.showAlert("Ошибка: " + e.message);
+  }
+}
+
+function renderMyTimers() {
+  const container = document.getElementById("my-list");
+  if (!state.timers.length) {
+    container.innerHTML = `<div class="card">Таймеров пока нет. Добавьте событие из поиска или создайте свой.</div>`;
+    return;
+  }
+
+  container.innerHTML = state.timers.map(t => {
+    const opts = [
+      [0, "Без напоминаний"],
+      [1, "Каждую минуту (тест)"],
+      [10, "Каждые 10 минут"],
+      [60, "Каждый час"],
+      [1440, "Каждый день"]
+    ];
+    const current = opts.some(([v]) => v === t.reminder_interval) ? t.reminder_interval : 0;
+    const selectHtml = opts.map(([v, label]) =>
+      `<option value="${v}" ${v === current ? "selected" : ""}>${label}</option>`
+    ).join("");
+
+    return `
+      <div class="card">
+        <div style="font-weight:600;font-size:16px;">${t.is_favorite ? "⭐ " : ""}${t.title}</div>
+        <div class="date-sub">${formatDateRu(t.target_date)}</div>
+        <div class="countdown" data-target="${t.target_date}" style="font-size:18px;">${formatRemaining(t.target_date)}</div>
+        <label>Частота напоминаний</label>
+        <select onchange="updateReminder(${t.id}, this.value)">
+          ${selectHtml}
+        </select>
+        <div class="timer-actions">
+          <button class="secondary" onclick="toggleFavorite(${t.id}, ${!t.is_favorite})">
+            ${t.is_favorite ? "Убрать из избранного" : "В избранное"}
+          </button>
+          <button class="danger" onclick="deleteTimer(${t.id})">Удалить</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function updateReminder(id, value) {
+  try {
+    await api(`/api/timers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ reminder_interval: Number(value) })
+    });
+    await loadBootstrap();
+  } catch (e) { tg.showAlert("Ошибка: " + e.message); }
+}
+
+async function toggleFavorite(id, isFav) {
+  try {
+    await api(`/api/timers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_favorite: isFav })
+    });
+    await loadBootstrap();
+  } catch (e) { tg.showAlert("Ошибка: " + e.message); }
+}
+
+async function deleteTimer(id) {
+  try {
+    await api(`/api/timers/${id}`, { method: "DELETE" });
+    await loadBootstrap();
+  } catch (e) { tg.showAlert("Ошибка: " + e.message); }
+}
+
+function toggleForm() {
+  document.getElementById("create-form").classList.toggle("open");
+}
+
+async function createTimer() {
+  const title = document.getElementById("f-title").value.trim();
+  const dateVal = document.getElementById("f-date").value;
+  const timeVal = document.getElementById("f-time").value || "00:00";
+  const reminder = Number(document.getElementById("f-remind").value);
+
+  if (!title || !dateVal) {
+    tg.showAlert("Укажите название и дату");
+    return;
+  }
+
+  const localDate = new Date(`${dateVal}T${timeVal}:00`);
+  const iso = localDate.toISOString();
+
+  try {
+    await api("/api/timers", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        target_date: iso,
+        reminder_interval: reminder,
+        is_favorite: true
+      })
+    });
+    document.getElementById("f-title").value = "";
+    toggleForm();
+    await loadBootstrap();
+  } catch (e) {
+    tg.showAlert("Ошибка: " + e.message);
+  }
+}
+
+async function donate() {
+  try {
+    await api("/api/donate", { method: "POST" });
+    tg.showAlert("Счёт на 50 ⭐ отправлен вам в чат с ботом!");
+  } catch (e) {
+    tg.showAlert("Ошибка: " + e.message);
+  }
+}
+
+function reportError() {
+  tg.sendData("trigger_error");
+  tg.close();
+}
+
+setInterval(() => {
+  document.querySelectorAll("[data-target]").forEach(el => {
+    el.textContent = formatRemaining(el.dataset.target);
+  });
+}, 1000);
+
+loadBootstrap();
+</script>
+</body>
+</html>
