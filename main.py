@@ -1,8 +1,9 @@
 import asyncio
 import logging
 import os
+from datetime import timedelta
 
-from aiohttp import web
+import uvicorn
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -14,13 +15,16 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
+    WebAppInfo,
+    MenuButtonWebApp,
 )
 from sqlalchemy import select, func, desc
 
 from database import (
     init_db, SessionLocal, register_or_update_user, log_event,
-    User, UserTimer, BugReport, EventPreset, StatsEvent,
+    User, UserTimer, BugReport, EventPreset, StatsEvent, utcnow,
 )
+from web_app import create_app
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
@@ -28,6 +32,7 @@ if not BOT_TOKEN:
 
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 PORT = int(os.getenv("PORT", "8080"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,36 +47,37 @@ class BugReportState(StatesGroup):
     waiting_text = State()
 
 
-# ---------- HTTP-сервер для healthcheck Timeweb ----------
-async def health_handler(request: web.Request) -> web.Response:
-    return web.Response(text="ok")
-
-
-async def start_health_server():
-    app = web.Application()
-    app.router.add_get("/", health_handler)
-    app.router.add_get("/health", health_handler)
-
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", PORT)
-    await site.start()
-    logging.info(f"HTTP healthcheck server started on 0.0.0.0:{PORT}")
-
-
 # ---------- /start ----------
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await register_or_update_user(message.from_user.id, message.from_user.username)
     await log_event("start", message.from_user.id)
+
+    kb = None
+    if WEBAPP_URL:
+        kb = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="⏱ Открыть таймеры", web_app=WebAppInfo(url=WEBAPP_URL))
+        ]])
+
     await message.answer(
         "Привет! Я бот таймеров и событий.\n\n"
+        "Открой мини-приложение кнопкой ниже или через меню слева.\n\n"
         "Команды:\n"
         "/error — сообщить об ошибке\n"
         "/donate — поддержать автора звёздами\n"
         "/stats — статистика (для админа)\n"
-        "/bugs — баг-репорты (для админа)"
+        "/bugs — баг-репорты (для админа)",
+        reply_markup=kb,
     )
+
+
+# ---------- кнопка «Сообщить об ошибке» из Mini App ----------
+@dp.message(F.web_app_data)
+async def handle_web_app_data(message: Message, state: FSMContext):
+    if message.web_app_data.data == "trigger_error":
+        await register_or_update_user(message.from_user.id, message.from_user.username)
+        await message.answer("Опиши баг одним сообщением — я передам автору.")
+        await state.set_state(BugReportState.waiting_text)
 
 
 # ---------- /error ----------
@@ -226,12 +232,100 @@ async def on_successful_payment(message: Message):
     await message.answer("🙏 Спасибо за поддержку! Звёзды зачислены.")
 
 
+# ---------- цикл напоминаний ----------
+async def process_reminders():
+    now = utcnow()
+    async with SessionLocal() as session:
+        rows = await session.execute(
+            select(UserTimer).where(
+                UserTimer.is_favorite.is_(True),
+                UserTimer.reminder_interval > 0,
+            )
+        )
+        timers = rows.scalars().all()
+
+        for t in timers:
+            if t.target_date <= now:
+                try:
+                    await bot.send_message(t.user_id, f"🎉 Событие наступило: «{t.title}»!")
+                except Exception as e:
+                    logging.warning("Reminder final send failed: %s", e)
+                t.reminder_interval = 0
+                t.last_reminded_at = now
+                continue
+
+            due = False
+            if t.last_reminded_at is None:
+                due = True
+            else:
+                elapsed_min = (now - t.last_reminded_at).total_seconds() / 60.0
+                if elapsed_min >= t.reminder_interval:
+                    due = True
+
+            if due:
+                delta = t.target_date - now
+                days = delta.days
+                hours, rem = divmod(delta.seconds, 3600)
+                minutes = rem // 60
+                parts = []
+                if days:
+                    parts.append(f"{days} дн.")
+                if hours:
+                    parts.append(f"{hours} ч.")
+                parts.append(f"{minutes} мин.")
+                left = " ".join(parts)
+
+                try:
+                    await bot.send_message(
+                        t.user_id,
+                        f"⏰ Напоминание: до «{t.title}» осталось {left}."
+                    )
+                    t.last_reminded_at = now
+                except Exception as e:
+                    logging.warning("Reminder send failed to %s: %s", t.user_id, e)
+
+        await session.commit()
+
+
+async def reminder_loop():
+    while True:
+        try:
+            await process_reminders()
+        except Exception as e:
+            logging.exception("Reminder loop error: %s", e)
+        await asyncio.sleep(30)
+
+
 async def main():
     logging.info("Инициализация БД...")
     await init_db()
-    await start_health_server()
-    logging.info("Бот запускается...")
-    await dp.start_polling(bot)
+
+    if WEBAPP_URL:
+        try:
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="⏱ Таймеры",
+                    web_app=WebAppInfo(url=WEBAPP_URL),
+                )
+            )
+            logging.info("Menu button set to %s", WEBAPP_URL)
+        except Exception as e:
+            logging.warning("Не удалось установить кнопку меню: %s", e)
+
+    app = create_app(bot, BOT_TOKEN)
+    config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
+    server = uvicorn.Server(config)
+
+    reminder_task = asyncio.create_task(reminder_loop())
+    logging.info("Запуск HTTP-сервера на порту %s и бота...", PORT)
+
+    try:
+        await asyncio.gather(
+            server.serve(),
+            dp.start_polling(bot),
+        )
+    finally:
+        reminder_task.cancel()
 
 
 if __name__ == "__main__":
