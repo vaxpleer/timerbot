@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -26,6 +27,7 @@ if not BOT_TOKEN:
     raise RuntimeError("Не задана переменная окружения BOT_TOKEN")
 
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+PORT = int(os.getenv("PORT", "8080"))
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,6 +40,23 @@ dp = Dispatcher()
 
 class BugReportState(StatesGroup):
     waiting_text = State()
+
+
+# ---------- HTTP-сервер для healthcheck Timeweb ----------
+async def health_handler(request: web.Request) -> web.Response:
+    return web.Response(text="ok")
+
+
+async def start_health_server():
+    app = web.Application()
+    app.router.add_get("/", health_handler)
+    app.router.add_get("/health", health_handler)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    await site.start()
+    logging.info(f"HTTP healthcheck server started on 0.0.0.0:{PORT}")
 
 
 # ---------- /start ----------
@@ -210,6 +229,7 @@ async def on_successful_payment(message: Message):
 async def main():
     logging.info("Инициализация БД...")
     await init_db()
+    await start_health_server()
     logging.info("Бот запускается...")
     await dp.start_polling(bot)
 
