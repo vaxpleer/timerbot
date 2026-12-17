@@ -1,4 +1,5 @@
 import os
+import ssl
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -13,32 +14,37 @@ def utcnow() -> datetime:
 
 
 def _normalize_db_url(url: str) -> str:
-    """Приводит строку подключения к формату, понятному asyncpg."""
-    # Меняем драйвер на asyncpg, если указан просто postgresql://
-    if url.startswith("postgresql://"):
-        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    elif url.startswith("postgres://"):
+    """Приводит строку подключения к формату asyncpg и убирает SSL-параметры из URL."""
+    if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
 
-    # asyncpg не понимает libpq-параметр sslmode — заменяем на ssl
-    url = url.replace("sslmode=require", "ssl=require")
-    url = url.replace("sslmode=verify-full", "ssl=verify-full")
-    url = url.replace("sslmode=verify-ca", "ssl=verify-ca")
-    url = url.replace("sslmode=prefer", "ssl=prefer")
-    url = url.replace("sslmode=disable", "ssl=disable")
+    # Убираем sslmode и ssl из query-параметров, чтобы asyncpg не искал root.crt
+    if "?" in url:
+        base, query = url.split("?", 1)
+        params = [
+            p for p in query.split("&")
+            if not p.startswith("sslmode=") and not p.startswith("ssl=")
+        ]
+        url = base + ("?" + "&".join(params) if params else "")
 
     return url
 
 
-# Если DATABASE_URL задан (в Timeweb) — используем PostgreSQL.
-# Если нет — падаем обратно на SQLite для локальных тестов.
 _raw_url = os.getenv("DATABASE_URL")
 if _raw_url:
     DATABASE_URL = _normalize_db_url(_raw_url)
+    # Шифруем соединение, но НЕ проверяем сертификат (не нужен root.crt)
+    ssl_ctx = ssl.create_default_context()
+    ssl_ctx.check_hostname = False
+    ssl_ctx.verify_mode = ssl.CERT_NONE
+    connect_args = {"ssl": ssl_ctx}
 else:
     DATABASE_URL = "sqlite+aiosqlite:///./timers.db"
+    connect_args = {}
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+engine = create_async_engine(DATABASE_URL, echo=False, connect_args=connect_args)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
