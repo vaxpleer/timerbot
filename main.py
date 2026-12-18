@@ -1,11 +1,9 @@
 import asyncio
 import logging
 import os
-from datetime import timedelta
 
 import uvicorn
 from aiogram import Bot, Dispatcher, F
-from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -34,22 +32,13 @@ if not BOT_TOKEN:
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 PORT = int(os.getenv("PORT", "8080"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
-PROXY_URL = os.getenv("PROXY_URL", "").strip()
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-# --- НАСТРОЙКА ПРОКСИ ---
-if PROXY_URL:
-    session = AiohttpSession(proxy=PROXY_URL)
-    bot = Bot(token=BOT_TOKEN, session=session)
-    logging.info("Бот настроен на использование прокси: %s", PROXY_URL)
-else:
-    bot = Bot(token=BOT_TOKEN)
-    logging.info("Прокси не задан, бот подключается к Telegram напрямую")
-
+bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 
@@ -57,7 +46,6 @@ class BugReportState(StatesGroup):
     waiting_text = State()
 
 
-# ---------- /start ----------
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await register_or_update_user(message.from_user.id, message.from_user.username)
@@ -81,7 +69,6 @@ async def cmd_start(message: Message):
     )
 
 
-# ---------- кнопка «Сообщить об ошибке» из Mini App ----------
 @dp.message(F.web_app_data)
 async def handle_web_app_data(message: Message, state: FSMContext):
     if message.web_app_data.data == "trigger_error":
@@ -90,7 +77,6 @@ async def handle_web_app_data(message: Message, state: FSMContext):
         await state.set_state(BugReportState.waiting_text)
 
 
-# ---------- /error ----------
 @dp.message(Command("error"))
 async def cmd_error(message: Message, state: FSMContext):
     await register_or_update_user(message.from_user.id, message.from_user.username)
@@ -127,7 +113,6 @@ async def save_bug_report(message: Message, state: FSMContext):
         )
 
 
-# ---------- админские кнопки для багов ----------
 @dp.callback_query(F.data.startswith("bug_"))
 async def handle_bug_callback(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
@@ -152,7 +137,6 @@ async def handle_bug_callback(callback: CallbackQuery):
     await callback.answer(f"Статус бага #{report_id}: {report.status}")
 
 
-# ---------- /stats ----------
 @dp.message(Command("stats"))
 async def cmd_stats(message: Message):
     if message.from_user.id != ADMIN_ID:
@@ -190,7 +174,6 @@ async def cmd_stats(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ---------- /bugs ----------
 @dp.message(Command("bugs"))
 async def cmd_bugs(message: Message):
     if message.from_user.id != ADMIN_ID:
@@ -216,7 +199,6 @@ async def cmd_bugs(message: Message):
     await message.answer("\n\n".join(lines))
 
 
-# ---------- /donate ----------
 @dp.message(Command("donate"))
 async def cmd_donate(message: Message):
     await register_or_update_user(message.from_user.id, message.from_user.username)
@@ -242,7 +224,6 @@ async def on_successful_payment(message: Message):
     await message.answer("🙏 Спасибо за поддержку! Звёзды зачислены.")
 
 
-# ---------- цикл напоминаний ----------
 async def process_reminders():
     now = utcnow()
     async with SessionLocal() as session:
@@ -307,33 +288,41 @@ async def reminder_loop():
 
 
 async def main():
+    if not WEBAPP_URL:
+        raise RuntimeError("Не задана переменная окружения WEBAPP_URL (HTTPS-домен приложения)")
+
     logging.info("Инициализация БД...")
     await init_db()
 
-    if WEBAPP_URL:
-        try:
-            await bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(
-                    text="⏱ Таймеры",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                )
-            )
-            logging.info("Menu button set to %s", WEBAPP_URL)
-        except Exception as e:
-            logging.warning("Не удалось установить кнопку меню: %s", e)
+    webhook_url = f"{WEBAPP_URL.rstrip('/')}/webhook"
+    logging.info("Устанавливаю вебхук: %s", webhook_url)
+    await bot.set_webhook(
+        url=webhook_url,
+        allowed_updates=dp.resolve_used_update_types(),
+        drop_pending_updates=True,
+    )
 
-    app = create_app(bot, BOT_TOKEN)
+    try:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="⏱ Таймеры",
+                web_app=WebAppInfo(url=WEBAPP_URL),
+            ),
+            request_timeout=30,
+        )
+        logging.info("Кнопка меню установлена")
+    except Exception as e:
+        logging.warning("Не удалось установить кнопку меню: %s", e)
+
+    app = create_app(bot, BOT_TOKEN, dp)
     config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
     server = uvicorn.Server(config)
 
     reminder_task = asyncio.create_task(reminder_loop())
-    logging.info("Запуск HTTP-сервера на порту %s и бота...", PORT)
+    logging.info("Запуск HTTP-сервера (вебхук-режим) на порту %s...", PORT)
 
     try:
-        await asyncio.gather(
-            server.serve(),
-            dp.start_polling(bot),
-        )
+        await server.serve()
     finally:
         reminder_task.cancel()
 
