@@ -19,7 +19,6 @@ from aiogram.types import (
     WebAppInfo,
     MenuButtonWebApp,
 )
-from aiohttp import ClientTimeout, TCPConnector
 from sqlalchemy import select, func, desc
 
 from database import (
@@ -41,7 +40,6 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-# Глобальные объекты, которые будут созданы внутри main()
 bot: Bot | None = None
 dp = Dispatcher()
 
@@ -338,11 +336,9 @@ async def main():
     if not WEBAPP_URL:
         raise RuntimeError("Не задана переменная окружения WEBAPP_URL")
 
-    # Создаём сессию и бота ВНУТРИ работающего event loop
-    timeout = ClientTimeout(total=120, connect=60, sock_read=60)
-    connector = TCPConnector(limit=20, keepalive_timeout=60)
-
-    session = AiohttpSession(timeout=timeout, connector=connector)
+    # AiohttpSession сам создаёт TCPConnector.
+    # Передаём только limit (пул) и timeout (общий таймаут в секундах).
+    session = AiohttpSession(limit=20, timeout=120.0)
     bot = Bot(token=BOT_TOKEN, session=session)
 
     app = create_app(bot, BOT_TOKEN, dp)
