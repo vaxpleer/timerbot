@@ -41,12 +41,8 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-# --- Настройка сессии с увеличенными таймаутами и пулом соединений ---
-timeout = ClientTimeout(total=120, connect=60, sock_read=60)
-connector = TCPConnector(limit=20, keepalive_timeout=60)
-
-session = AiohttpSession(timeout=timeout, connector=connector)
-bot = Bot(token=BOT_TOKEN, session=session)
+# Глобальные объекты, которые будут созданы внутри main()
+bot: Bot | None = None
 dp = Dispatcher()
 
 
@@ -337,13 +333,22 @@ async def lifespan(app):
 
 
 async def main():
+    global bot
+
     if not WEBAPP_URL:
         raise RuntimeError("Не задана переменная окружения WEBAPP_URL")
+
+    # Создаём сессию и бота ВНУТРИ работающего event loop
+    timeout = ClientTimeout(total=120, connect=60, sock_read=60)
+    connector = TCPConnector(limit=20, keepalive_timeout=60)
+
+    session = AiohttpSession(timeout=timeout, connector=connector)
+    bot = Bot(token=BOT_TOKEN, session=session)
 
     app = create_app(bot, BOT_TOKEN, dp)
     app.router.lifespan_context = lifespan
 
-    config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
+    config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info", lifespan="on")
     server = uvicorn.Server(config)
 
     logging.info("Запуск HTTP-сервера (вебхук-режим) на порту %s...", PORT)
