@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import uvicorn
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -33,13 +34,22 @@ if not BOT_TOKEN:
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 PORT = int(os.getenv("PORT", "8080"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+PROXY_URL = os.getenv("PROXY_URL", "").strip()
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-bot = Bot(token=BOT_TOKEN)
+# --- НАСТРОЙКА ПРОКСИ ---
+if PROXY_URL:
+    session = AiohttpSession(proxy=PROXY_URL)
+    bot = Bot(token=BOT_TOKEN, session=session)
+    logging.info("Бот настроен на использование прокси: %s", PROXY_URL)
+else:
+    bot = Bot(token=BOT_TOKEN)
+    logging.info("Прокси не задан, бот подключается к Telegram напрямую")
+
 dp = Dispatcher()
 
 
