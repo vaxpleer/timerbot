@@ -56,7 +56,10 @@ async def cmd_start(message: Message):
     kb = None
     if WEBAPP_URL:
         kb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="⏱ Открыть таймеры", web_app=WebAppInfo(url=WEBAPP_URL))
+            InlineKeyboardButton(
+                text="⏱ Открыть таймеры",
+                web_app=WebAppInfo(url=WEBAPP_URL),
+            )
         ]])
 
     await message.answer(
@@ -102,7 +105,7 @@ async def save_bug_report(message: Message, state: FSMContext):
     await log_event("error_report", uid, f"bug #{report_id}")
     await message.answer(f"✅ Спасибо! Баг-репорт #{report_id} отправлен автору.")
 
-    if ADMIN_ID:
+    if ADMIN_ID and bot:
         kb = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="В работу", callback_data=f"bug_progress_{report_id}"),
             InlineKeyboardButton(text="Закрыть", callback_data=f"bug_close_{report_id}"),
@@ -239,10 +242,11 @@ async def process_reminders():
 
         for t in timers:
             if t.target_date <= now:
-                try:
-                    await bot.send_message(t.user_id, f"🎉 Событие наступило: «{t.title}»!")
-                except Exception as e:
-                    logging.warning("Reminder final send failed: %s", e)
+                if bot:
+                    try:
+                        await bot.send_message(t.user_id, f"🎉 Событие наступило: «{t.title}»!")
+                    except Exception as e:
+                        logging.warning("Reminder final send failed: %s", e)
                 t.reminder_interval = 0
                 t.last_reminded_at = now
                 continue
@@ -255,7 +259,7 @@ async def process_reminders():
                 if elapsed_min >= t.reminder_interval:
                     due = True
 
-            if due:
+            if due and bot:
                 delta = t.target_date - now
                 days = delta.days
                 hours, rem = divmod(delta.seconds, 3600)
@@ -336,15 +340,21 @@ async def main():
     if not WEBAPP_URL:
         raise RuntimeError("Не задана переменная окружения WEBAPP_URL")
 
-    # AiohttpSession сам создаёт TCPConnector.
-    # Передаём только limit (пул) и timeout (общий таймаут в секундах).
+    # ВАЖНО: никакого TCPConnector и никакого connector=...
+    # AiohttpSession сам создаёт коннектор внутри работающего event loop.
     session = AiohttpSession(limit=20, timeout=120.0)
     bot = Bot(token=BOT_TOKEN, session=session)
 
     app = create_app(bot, BOT_TOKEN, dp)
     app.router.lifespan_context = lifespan
 
-    config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info", lifespan="on")
+    config = uvicorn.Config(
+        app,
+        host="0.0.0.0",
+        port=PORT,
+        log_level="info",
+        lifespan="on",
+    )
     server = uvicorn.Server(config)
 
     logging.info("Запуск HTTP-сервера (вебхук-режим) на порту %s...", PORT)
