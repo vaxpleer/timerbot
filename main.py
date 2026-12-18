@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
 
 import uvicorn
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -17,6 +19,7 @@ from aiogram.types import (
     WebAppInfo,
     MenuButtonWebApp,
 )
+from aiohttp import ClientTimeout, TCPConnector
 from sqlalchemy import select, func, desc
 
 from database import (
@@ -38,7 +41,12 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-bot = Bot(token=BOT_TOKEN)
+# --- Настройка сессии с увеличенными таймаутами и пулом соединений ---
+timeout = ClientTimeout(total=120, connect=60, sock_read=60)
+connector = TCPConnector(limit=20, keepalive_timeout=60)
+
+session = AiohttpSession(timeout=timeout, connector=connector)
+bot = Bot(token=BOT_TOKEN, session=session)
 dp = Dispatcher()
 
 
@@ -287,20 +295,22 @@ async def reminder_loop():
         await asyncio.sleep(30)
 
 
-async def main():
-    if not WEBAPP_URL:
-        raise RuntimeError("Не задана переменная окружения WEBAPP_URL (HTTPS-домен приложения)")
-
-    logging.info("Инициализация БД...")
+@asynccontextmanager
+async def lifespan(app):
+    logging.info("Запуск приложения...")
     await init_db()
 
     webhook_url = f"{WEBAPP_URL.rstrip('/')}/webhook"
-    logging.info("Устанавливаю вебхук: %s", webhook_url)
-    await bot.set_webhook(
-        url=webhook_url,
-        allowed_updates=dp.resolve_used_update_types(),
-        drop_pending_updates=True,
-    )
+    try:
+        await bot.set_webhook(
+            url=webhook_url,
+            allowed_updates=dp.resolve_used_update_types(),
+            drop_pending_updates=True,
+        )
+        logging.info("Вебхук установлен: %s", webhook_url)
+    except Exception as e:
+        logging.error("Не удалось установить вебхук: %s", e)
+        raise
 
     try:
         await bot.set_chat_menu_button(
@@ -314,17 +324,30 @@ async def main():
     except Exception as e:
         logging.warning("Не удалось установить кнопку меню: %s", e)
 
+    reminder_task = asyncio.create_task(reminder_loop())
+    yield
+    reminder_task.cancel()
+    try:
+        await reminder_task
+    except asyncio.CancelledError:
+        pass
+
+    await bot.session.close()
+    logging.info("Сессия бота закрыта")
+
+
+async def main():
+    if not WEBAPP_URL:
+        raise RuntimeError("Не задана переменная окружения WEBAPP_URL")
+
     app = create_app(bot, BOT_TOKEN, dp)
+    app.router.lifespan_context = lifespan
+
     config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
     server = uvicorn.Server(config)
 
-    reminder_task = asyncio.create_task(reminder_loop())
     logging.info("Запуск HTTP-сервера (вебхук-режим) на порту %s...", PORT)
-
-    try:
-        await server.serve()
-    finally:
-        reminder_task.cancel()
+    await server.serve()
 
 
 if __name__ == "__main__":
