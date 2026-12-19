@@ -1,12 +1,14 @@
 import os
 import ssl
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from sqlalchemy import (
-    BigInteger, String, DateTime, Boolean, Integer, Text, select, func
+    BigInteger, String, DateTime, Boolean, Integer, Text, select, func, text
 )
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+MSK = timezone(timedelta(hours=3))
 
 
 def utcnow() -> datetime:
@@ -14,13 +16,11 @@ def utcnow() -> datetime:
 
 
 def _normalize_db_url(url: str) -> str:
-    """Приводит строку подключения к формату asyncpg и убирает SSL-параметры из URL."""
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql+asyncpg://", 1)
     elif url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
 
-    # Убираем sslmode и ssl из query-параметров, чтобы asyncpg не искал root.crt
     if "?" in url:
         base, query = url.split("?", 1)
         params = [
@@ -28,14 +28,12 @@ def _normalize_db_url(url: str) -> str:
             if not p.startswith("sslmode=") and not p.startswith("ssl=")
         ]
         url = base + ("?" + "&".join(params) if params else "")
-
     return url
 
 
 _raw_url = os.getenv("DATABASE_URL")
 if _raw_url:
     DATABASE_URL = _normalize_db_url(_raw_url)
-    # Шифруем соединение, но НЕ проверяем сертификат (не нужен root.crt)
     ssl_ctx = ssl.create_default_context()
     ssl_ctx.check_hostname = False
     ssl_ctx.verify_mode = ssl.CERT_NONE
@@ -55,14 +53,14 @@ class Base(DeclarativeBase):
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)  # Telegram ID
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    time_format: Mapped[str | None] = mapped_column(String(32), nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class EventPreset(Base):
-    """Предзаполненные события/праздники для поиска."""
     __tablename__ = "event_presets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -73,14 +71,15 @@ class EventPreset(Base):
 
 
 class UserTimer(Base):
-    """Таймеры пользователя (созданные вручную или из поиска)."""
     __tablename__ = "user_timers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     title: Mapped[str] = mapped_column(String(200))
     target_date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    reminder_interval: Mapped[int] = mapped_column(Integer, default=0)  # в минутах, 0 = без напоминаний
+    reminder_interval: Mapped[int] = mapped_column(Integer, default=0)
+    reminder_config: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_reminders: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=True)
     last_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -93,13 +92,12 @@ class BugReport(Base):
     user_id: Mapped[int] = mapped_column(BigInteger)
     username: Mapped[str | None] = mapped_column(String(100), nullable=True)
     text: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(20), default="new")  # new / in_progress / closed
+    status: Mapped[str] = mapped_column(String(20), default="new")
     admin_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class StatsEvent(Base):
-    """События для статистики использования бота."""
     __tablename__ = "stats_events"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -113,26 +111,41 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    # Заполняем предустановленные события, если таблица пуста
+        if engine.dialect.name == "postgresql":
+            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS time_format VARCHAR(32)"))
+            await conn.execute(text("ALTER TABLE user_timers ADD COLUMN IF NOT EXISTS reminder_config TEXT"))
+            await conn.execute(text("ALTER TABLE user_timers ADD COLUMN IF NOT EXISTS sent_reminders TEXT"))
+        else:
+            for stmt in [
+                "ALTER TABLE users ADD COLUMN time_format VARCHAR(32)",
+                "ALTER TABLE user_timers ADD COLUMN reminder_config TEXT",
+                "ALTER TABLE user_timers ADD COLUMN sent_reminders TEXT",
+            ]:
+                try:
+                    await conn.execute(text(stmt))
+                except Exception:
+                    pass
+
+    # Предустановленные праздники в МСК
+    presets_data = [
+        ("Новый год 2027", "Праздник", datetime(2027, 1, 1, 0, 0, tzinfo=MSK)),
+        ("День защитника Отечества", "Праздник", datetime(2027, 2, 23, 0, 0, tzinfo=MSK)),
+        ("Международный женский день", "Праздник", datetime(2027, 3, 8, 0, 0, tzinfo=MSK)),
+        ("Праздник Весны и Труда", "Праздник", datetime(2027, 5, 1, 0, 0, tzinfo=MSK)),
+        ("День Победы", "Праздник", datetime(2027, 5, 9, 0, 0, tzinfo=MSK)),
+        ("День знаний", "Праздник", datetime(2027, 9, 1, 0, 0, tzinfo=MSK)),
+    ]
     async with SessionLocal() as session:
-        count = await session.scalar(select(func.count(EventPreset.id)))
-        if not count:
-            presets = [
-                EventPreset(title="Новый год 2027", category="Праздник",
-                            target_date=datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)),
-                EventPreset(title="День защитника Отечества", category="Праздник",
-                            target_date=datetime(2027, 2, 23, 0, 0, tzinfo=timezone.utc)),
-                EventPreset(title="Международный женский день", category="Праздник",
-                            target_date=datetime(2027, 3, 8, 0, 0, tzinfo=timezone.utc)),
-                EventPreset(title="Праздник Весны и Труда", category="Праздник",
-                            target_date=datetime(2027, 5, 1, 0, 0, tzinfo=timezone.utc)),
-                EventPreset(title="День Победы", category="Праздник",
-                            target_date=datetime(2027, 5, 9, 0, 0, tzinfo=timezone.utc)),
-                EventPreset(title="День знаний", category="Праздник",
-                            target_date=datetime(2027, 9, 1, 0, 0, tzinfo=timezone.utc)),
-            ]
-            session.add_all(presets)
-            await session.commit()
+        for title, category, target in presets_data:
+            existing = (
+                await session.execute(select(EventPreset).where(EventPreset.title == title))
+            ).scalars().first()
+            if existing:
+                existing.target_date = target
+                existing.category = category
+            else:
+                session.add(EventPreset(title=title, category=category, target_date=target))
+        await session.commit()
 
 
 async def register_or_update_user(user_id: int, username: str | None):
@@ -141,7 +154,8 @@ async def register_or_update_user(user_id: int, username: str | None):
         now = utcnow()
         if user:
             user.last_seen = now
-            user.username = username
+            if username:
+                user.username = username
         else:
             session.add(User(id=user_id, username=username, first_seen=now, last_seen=now))
         await session.commit()
