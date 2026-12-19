@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from database import (
-    SessionLocal, EventPreset, UserTimer, register_or_update_user, log_event, utcnow
+    SessionLocal, EventPreset, UserTimer, User, register_or_update_user, log_event, utcnow
 )
 
 BOT_TOKEN = None
@@ -21,6 +22,7 @@ class TimerCreate(BaseModel):
     target_date: str | None = None
     preset_id: int | None = None
     reminder_interval: int = 0
+    reminder_config: dict | None = None
     is_favorite: bool = True
 
 
@@ -28,15 +30,33 @@ class TimerUpdate(BaseModel):
     title: str | None = None
     target_date: str | None = None
     reminder_interval: int | None = None
+    reminder_config: dict | None = None
     is_favorite: bool | None = None
 
 
+class SettingsUpdate(BaseModel):
+    time_format: str | None = None
+
+
+def _parse_json(val: str | None):
+    if not val:
+        return None
+    try:
+        return json.loads(val)
+    except Exception:
+        return None
+
+
 def serialize_timer(t: UserTimer):
+    cfg = _parse_json(t.reminder_config)
+    if cfg is None:
+        cfg = {"type": "interval", "minutes": t.reminder_interval} if t.reminder_interval > 0 else {"type": "none"}
     return {
         "id": t.id,
         "title": t.title,
         "target_date": t.target_date.isoformat(),
         "reminder_interval": t.reminder_interval,
+        "reminder_config": cfg,
         "is_favorite": t.is_favorite,
         "last_reminded_at": t.last_reminded_at.isoformat() if t.last_reminded_at else None,
     }
@@ -59,7 +79,7 @@ def parse_iso_dt(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
+def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) -> FastAPI:
     global BOT_TOKEN
     BOT_TOKEN = bot_token
     app = FastAPI(title="Timers Mini App")
@@ -99,6 +119,7 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
     async def api_bootstrap(user_id: int = Depends(get_user_id)):
         now = utcnow()
         async with SessionLocal() as session:
+            user = await session.get(User, user_id)
             timers_rows = await session.execute(
                 select(UserTimer)
                 .where(UserTimer.user_id == user_id)
@@ -126,11 +147,30 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
 
         return {
             "user_id": user_id,
+            "time_format": (user.time_format if user and user.time_format else "dhms"),
             "timers": [serialize_timer(t) for t in timers],
             "favorites": [serialize_timer(t) for t in timers if t.is_favorite],
             "presets": [serialize_preset(p) for p in presets],
             "nearest": nearest,
         }
+
+    @app.get("/api/settings")
+    async def api_get_settings(user_id: int = Depends(get_user_id)):
+        async with SessionLocal() as session:
+            user = await session.get(User, user_id)
+            return {"time_format": (user.time_format if user and user.time_format else "dhms")}
+
+    @app.patch("/api/settings")
+    async def api_update_settings(body: SettingsUpdate, user_id: int = Depends(get_user_id)):
+        async with SessionLocal() as session:
+            user = await session.get(User, user_id)
+            if not user:
+                user = User(id=user_id)
+                session.add(user)
+            if body.time_format:
+                user.time_format = body.time_format
+            await session.commit()
+            return {"ok": True, "time_format": user.time_format or "dhms"}
 
     @app.get("/api/search")
     async def api_search(q: str = "", user_id: int = Depends(get_user_id)):
@@ -159,6 +199,17 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
             if not title or not target_dt:
                 raise HTTPException(status_code=400, detail="title and target_date required")
 
+            if body.reminder_config is not None:
+                cfg = body.reminder_config
+            elif body.reminder_interval and body.reminder_interval > 0:
+                cfg = {"type": "interval", "minutes": body.reminder_interval}
+            elif body.preset_id:
+                cfg = {"type": "interval", "minutes": 1440}
+            else:
+                cfg = {"type": "none"}
+
+            interval_val = int(cfg.get("minutes", 0)) if cfg.get("type") == "interval" else 0
+
             existing_rows = await session.execute(
                 select(UserTimer).where(
                     UserTimer.user_id == user_id,
@@ -169,7 +220,9 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
             existing = existing_rows.scalars().first()
             if existing:
                 existing.is_favorite = body.is_favorite
-                existing.reminder_interval = body.reminder_interval
+                existing.reminder_interval = interval_val
+                existing.reminder_config = json.dumps(cfg, ensure_ascii=False)
+                existing.sent_reminders = "[]"
                 existing.last_reminded_at = None
                 timer = existing
             else:
@@ -177,7 +230,9 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
                     user_id=user_id,
                     title=title,
                     target_date=target_dt,
-                    reminder_interval=body.reminder_interval,
+                    reminder_interval=interval_val,
+                    reminder_config=json.dumps(cfg, ensure_ascii=False),
+                    sent_reminders="[]",
                     is_favorite=body.is_favorite,
                 )
                 session.add(timer)
@@ -198,11 +253,22 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
                 timer.title = body.title
             if body.target_date is not None:
                 timer.target_date = parse_iso_dt(body.target_date)
-            if body.reminder_interval is not None:
-                timer.reminder_interval = max(0, body.reminder_interval)
-                timer.last_reminded_at = None
             if body.is_favorite is not None:
                 timer.is_favorite = body.is_favorite
+
+            if body.reminder_config is not None:
+                cfg = body.reminder_config
+                timer.reminder_config = json.dumps(cfg, ensure_ascii=False)
+                timer.reminder_interval = int(cfg.get("minutes", 0)) if cfg.get("type") == "interval" else 0
+                timer.sent_reminders = "[]"
+                timer.last_reminded_at = None
+            elif body.reminder_interval is not None:
+                val = max(0, body.reminder_interval)
+                timer.reminder_interval = val
+                cfg = {"type": "interval", "minutes": val} if val > 0 else {"type": "none"}
+                timer.reminder_config = json.dumps(cfg, ensure_ascii=False)
+                timer.sent_reminders = "[]"
+                timer.last_reminded_at = None
 
             await session.commit()
             await session.refresh(timer)
@@ -216,6 +282,13 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Timer not found")
             await session.delete(timer)
             await session.commit()
+        return {"ok": True}
+
+    @app.post("/api/report_bug")
+    async def api_report_bug(user_id: int = Depends(get_user_id)):
+        if on_trigger_error:
+            await on_trigger_error(user_id)
+        await log_event("bug_report_triggered", user_id, "webapp")
         return {"ok": True}
 
     @app.post("/api/donate")
