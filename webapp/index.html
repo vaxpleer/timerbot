@@ -6,18 +6,44 @@
   <title>Таймеры и события</title>
   <script src="/telegram-web-app.js"></script>
   <style>
-    :root {
-      --bg: var(--tg-theme-bg-color, #0f141a);
-      --sec: var(--tg-theme-secondary-bg-color, #18212b);
-      --text: var(--tg-theme-text-color, #ffffff);
-      --hint: var(--tg-theme-hint-color, #8a9aa9);
-      --btn: var(--tg-theme-button-color, #5288c1);
-      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+    :root, body[data-scheme="light"] {
+      --bg: #f2f2f7;
+      --sec: #ffffff;
+      --text: #000000;
+      --hint: #8e8e93;
+      --sep: rgba(60, 60, 67, 0.14);
+      --btn: #0a84ff;
+      --btn-text: #ffffff;
+      --blue-soft: rgba(10, 132, 255, 0.13);
+      --danger: #ff3b30;
+      --success: #34c759;
+      --nav-bg: rgba(255, 255, 255, 0.78);
+      --nav-border: rgba(255, 255, 255, 0.75);
+      --nav-shadow: 0 12px 34px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --glass-bg: rgba(255, 255, 255, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.75);
+      --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 6px 18px rgba(0, 0, 0, 0.08);
+      --sheet-bg: rgba(255, 255, 255, 0.92);
+      --ios-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    body[data-scheme="dark"] {
+      --bg: #0f141a;
+      --sec: #1c232c;
+      --text: #ffffff;
+      --hint: #8a9aa9;
+      --sep: rgba(255, 255, 255, 0.12);
+      --btn: #0a84ff;
+      --btn-text: #ffffff;
+      --blue-soft: rgba(10, 132, 255, 0.22);
       --danger: #ff453a;
       --success: #30d158;
-      --separator: rgba(255, 255, 255, 0.09);
-      --nav-bg: rgba(24, 33, 43, 0.82);
-      --ios-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --nav-bg: rgba(28, 34, 42, 0.78);
+      --nav-border: rgba(255, 255, 255, 0.14);
+      --nav-shadow: 0 12px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      --glass-bg: rgba(255, 255, 255, 0.12);
+      --glass-border: rgba(255, 255, 255, 0.22);
+      --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.25);
+      --sheet-bg: rgba(28, 34, 42, 0.94);
     }
     * {
       box-sizing: border-box;
@@ -28,20 +54,21 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: calc(84px + env(safe-area-inset-bottom));
+      padding-bottom: calc(112px + env(safe-area-inset-bottom));
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
+      transition: background 0.25s ease, color 0.25s ease;
     }
     header {
       padding: 18px 16px 10px;
-      font-weight: 700;
-      font-size: 22px;
-      letter-spacing: -0.02em;
+      font-weight: 800;
+      font-size: 28px;
+      letter-spacing: -0.03em;
       text-align: center;
       position: sticky;
       top: 0;
       z-index: 5;
-      background: linear-gradient(to bottom, var(--bg) 75%, transparent);
+      background: linear-gradient(to bottom, var(--bg) 78%, transparent);
     }
     .container { padding: 8px 14px 20px; }
     .section {
@@ -54,52 +81,62 @@
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
-    /* Bottom nav like Telegram iOS */
+    /* Floating Telegram-like liquid glass bottom nav */
     .bottom-nav {
       position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 20;
+      left: 14px;
+      right: 14px;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      height: 72px;
+      z-index: 30;
       display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 6px 8px;
+      border-radius: 36px;
       background: var(--nav-bg);
-      backdrop-filter: blur(22px) saturate(180%);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
-      border-top: 1px solid var(--separator);
-      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--nav-border);
+      box-shadow: var(--nav-shadow);
     }
     .nav-item {
       flex: 1;
       border: none;
       background: transparent;
-      color: var(--hint);
+      color: var(--text);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 3px;
-      padding: 4px 2px;
+      padding: 8px 4px;
       font-size: 11px;
-      font-weight: 500;
-      border-radius: 12px;
-      transition: color 0.2s, transform 0.25s var(--ios-spring);
+      font-weight: 600;
+      border-radius: 999px;
+      transition: all 0.25s var(--ios-spring);
       cursor: pointer;
+      opacity: 0.78;
     }
-    .nav-item svg { width: 24px; height: 24px; transition: transform 0.28s var(--ios-spring); }
-    .nav-item.active { color: var(--btn); }
-    .nav-item.active svg { transform: translateY(-1px) scale(1.12); }
-    .nav-item:active { transform: scale(0.92); }
+    .nav-item svg { width: 23px; height: 23px; }
+    .nav-item.active {
+      color: var(--btn);
+      background: var(--blue-soft);
+      opacity: 1;
+      transform: scale(1.04);
+    }
+    .nav-item:active { transform: scale(0.94); }
 
     /* Gift Cards */
     .gift-card {
       position: relative;
       overflow: hidden;
-      border-radius: 22px;
+      border-radius: 24px;
       padding: 18px;
       margin-bottom: 14px;
       color: #fff;
       background: linear-gradient(135deg, #2b5876, #4e4376);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
       transition: transform 0.28s var(--ios-spring), box-shadow 0.28s;
       animation: cardIn 0.42s var(--ios-spring) both;
     }
@@ -107,7 +144,7 @@
       from { opacity: 0; transform: translateY(16px) scale(0.96); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
-    .gift-card:active { transform: scale(0.975); }
+    .gift-card:active { transform: scale(0.985); }
     .gift-card::before {
       content: "";
       position: absolute;
@@ -145,7 +182,7 @@
       gap: 5px;
       font-size: 11px;
       font-weight: 600;
-      padding: 4px 9px;
+      padding: 5px 10px;
       border-radius: 999px;
       background: rgba(0, 0, 0, 0.25);
       border: 1px solid rgba(255, 255, 255, 0.22);
@@ -239,43 +276,75 @@
       --pattern: radial-gradient(circle, rgba(255,255,255,0.18) 1px, transparent 2px);
     }
 
+    /* Liquid glass buttons */
     button.primary, button.secondary, button.danger, button.ghost {
       border: none;
-      border-radius: 14px;
-      padding: 12px 15px;
+      border-radius: 999px;
+      padding: 13px 18px;
       font-size: 15px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.2s var(--ios-spring), opacity 0.2s, background 0.2s;
+      transition: transform 0.22s var(--ios-spring), opacity 0.2s, background 0.2s, box-shadow 0.2s;
     }
     button.primary:active, button.secondary:active, button.danger:active, button.ghost:active {
       transform: scale(0.95);
     }
-    button.primary { background: var(--btn); color: var(--btn-text); width: 100%; }
-    button.secondary { background: rgba(255,255,255,0.1); color: var(--text); }
-    button.danger { background: rgba(255,69,58,0.18); color: #ff6961; }
-    button.ghost { background: rgba(255,255,255,0.07); color: var(--text); }
-    .card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-    .card-actions button { flex: 1; min-width: 110px; padding: 10px 10px; font-size: 13px; }
-    .on-card-btn {
-      background: rgba(255,255,255,0.18);
+    button.primary {
+      background: linear-gradient(180deg, #2b9bff, #0a84ff);
       color: #fff;
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.22);
+      width: 100%;
+      box-shadow: 0 8px 22px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
     }
-    .on-card-btn.danger { background: rgba(0,0,0,0.28); color: #ffd6d6; border-color: rgba(255,255,255,0.16); }
+    button.secondary {
+      background: var(--glass-bg);
+      color: var(--text);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+    button.danger {
+      background: rgba(255, 59, 48, 0.16);
+      color: var(--danger);
+      border: 1px solid rgba(255, 59, 48, 0.25);
+    }
+    button.ghost {
+      background: rgba(128, 128, 128, 0.12);
+      color: var(--text);
+    }
+
+    .card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .card-actions button { flex: 1; min-width: 108px; padding: 10px 12px; font-size: 13px; }
+    .on-card-btn {
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      background: rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(14px) saturate(160%);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px rgba(0, 0, 0, 0.16);
+      color: #fff;
+      font-weight: 600;
+      transition: transform 0.2s var(--ios-spring), background 0.2s;
+    }
+    .on-card-btn:active { transform: scale(0.94); }
+    .on-card-btn.danger {
+      background: rgba(0, 0, 0, 0.3);
+      color: #ffd6d6;
+      border-color: rgba(255, 255, 255, 0.2);
+    }
 
     /* iOS grouped settings */
     .ios-group {
       background: var(--sec);
-      border-radius: 18px;
+      border-radius: 20px;
       overflow: hidden;
       margin-bottom: 16px;
-      border: 1px solid var(--separator);
+      border: 1px solid var(--sep);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.04);
     }
     .ios-group-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--hint);
@@ -286,65 +355,41 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 13px 14px;
-      border-bottom: 1px solid var(--separator);
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--sep);
       font-size: 15px;
       cursor: pointer;
       transition: background 0.15s;
     }
     .ios-row:last-child { border-bottom: none; }
-    .ios-row:active { background: rgba(255,255,255,0.05); }
+    .ios-row:active { background: rgba(128,128,128,0.08); }
     .ios-row .sub { font-size: 12px; color: var(--hint); margin-top: 2px; }
-    .check {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      border: 2px solid var(--hint);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      transition: all 0.2s var(--ios-spring);
-    }
-    .ios-row.selected .check {
-      background: var(--btn);
-      border-color: var(--btn);
-      transform: scale(1.06);
-    }
-    .check::after {
-      content: "";
-      width: 6px;
-      height: 10px;
-      border: solid #fff;
-      border-width: 0 2px 2px 0;
-      transform: rotate(45deg) scale(0);
-      transition: transform 0.2s var(--ios-spring);
-      margin-bottom: 2px;
-    }
-    .ios-row.selected .check::after { transform: rotate(45deg) scale(1); }
 
     input, select {
       width: 100%;
-      padding: 12px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--separator);
+      padding: 13px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--sep);
       background: var(--bg);
       color: var(--text);
       font-size: 15px;
       margin-top: 6px;
       margin-bottom: 12px;
       outline: none;
-      transition: border-color 0.2s;
+      transition: border-color 0.2s, box-shadow 0.2s;
     }
-    input:focus, select:focus { border-color: var(--btn); }
-    label { font-size: 13px; color: var(--hint); font-weight: 500; }
+    input:focus, select:focus {
+      border-color: var(--btn);
+      box-shadow: 0 0 0 4px var(--blue-soft);
+    }
+    label { font-size: 13px; color: var(--hint); font-weight: 600; margin-left: 4px; }
 
-    /* Bottom Sheet */
+    /* Bottom Sheet liquid glass */
     .sheet-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.55);
-      backdrop-filter: blur(4px);
+      background: rgba(0,0,0,0.45);
+      backdrop-filter: blur(8px);
       z-index: 40;
       display: none;
       align-items: flex-end;
@@ -353,48 +398,102 @@
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     .sheet {
       width: 100%;
-      max-height: 88vh;
+      max-height: 90vh;
       overflow-y: auto;
-      background: var(--sec);
-      border-radius: 24px 24px 0 0;
+      background: var(--sheet-bg);
+      backdrop-filter: blur(30px) saturate(180%);
+      -webkit-backdrop-filter: blur(30px) saturate(180%);
+      border-radius: 28px 28px 0 0;
       padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
-      box-shadow: 0 -12px 40px rgba(0,0,0,0.45);
-      animation: sheetUp 0.32s var(--ios-spring);
+      box-shadow: 0 -12px 40px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.4);
+      animation: sheetUp 0.34s var(--ios-spring);
     }
     @keyframes sheetUp {
       from { transform: translateY(100%); }
       to { transform: translateY(0); }
     }
     .sheet-grabber {
-      width: 38px;
+      width: 40px;
       height: 5px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.25);
+      background: rgba(128,128,128,0.35);
       margin: 0 auto 14px;
     }
     .sheet-title {
-      font-size: 19px;
-      font-weight: 700;
-      margin: 0 0 14px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0 0 16px;
       text-align: center;
     }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
     .chip {
-      padding: 8px 12px;
+      padding: 9px 14px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.09);
-      border: 1px solid var(--separator);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      backdrop-filter: blur(12px);
       font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s var(--ios-spring);
+      transition: all 0.22s var(--ios-spring);
       user-select: none;
     }
     .chip:active { transform: scale(0.94); }
     .chip.selected {
-      background: var(--btn);
-      color: var(--btn-text);
+      background: linear-gradient(180deg, #2b9bff, #0a84ff);
+      color: #fff;
       border-color: transparent;
+      box-shadow: 0 6px 16px rgba(10,132,255,0.32);
+    }
+
+    /* Format sheet rows (есть/нет) */
+    .fmt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 6px;
+      border-bottom: 1px solid var(--sep);
+    }
+    .fmt-row:last-child { border-bottom: none; }
+    .fmt-label {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .fmt-toggle {
+      display: flex;
+      gap: 6px;
+    }
+    .fmt-btn {
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s var(--ios-spring);
+      backdrop-filter: blur(10px);
+    }
+    .fmt-btn:active { transform: scale(0.94); }
+    .fmt-btn.active {
+      background: linear-gradient(180deg, #2b9bff, #0a84ff);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 14px rgba(10,132,255,0.35);
+    }
+    .fmt-preview {
+      margin: 14px 0;
+      padding: 14px;
+      border-radius: 18px;
+      background: var(--blue-soft);
+      text-align: center;
+      font-weight: 800;
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
     }
 
     .empty-state {
@@ -407,16 +506,16 @@
       font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      opacity: 0.85;
-      margin-bottom: 4px;
+      color: var(--hint);
+      margin: 4px 6px 8px;
       font-weight: 700;
     }
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(92px + env(safe-area-inset-bottom));
+      bottom: calc(98px + env(safe-area-inset-bottom));
       transform: translateX(-50%) translateY(20px);
-      background: rgba(30, 30, 35, 0.92);
+      background: rgba(30, 30, 35, 0.88);
       color: #fff;
       padding: 10px 16px;
       border-radius: 999px;
@@ -426,8 +525,8 @@
       pointer-events: none;
       transition: all 0.28s var(--ios-spring);
       z-index: 60;
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.16);
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
@@ -462,8 +561,16 @@
 
     <!-- НАСТРОЙКИ -->
     <div id="sec-settings" class="section">
-      <div class="ios-group-title">Формат отображения времени</div>
-      <div class="ios-group" id="time-format-list"></div>
+      <div class="ios-group-title">Время и отображение</div>
+      <div class="ios-group">
+        <div class="ios-row" onclick="openFormatSheet()">
+          <div>
+            <div style="font-weight:600;">Формат отображения времени</div>
+            <div class="sub" id="format-summary-text">День • ЧЧ:ММ:СС</div>
+          </div>
+          <span style="opacity:0.45;font-size:18px;">›</span>
+        </div>
+      </div>
 
       <div class="ios-group-title">Помощь и поддержка</div>
       <div class="ios-group">
@@ -472,40 +579,40 @@
             <div style="font-weight:600;">⭐ Поддержать автора</div>
             <div class="sub">Отправить звёзды Telegram (50 ⭐)</div>
           </div>
-          <span style="opacity:0.6;">›</span>
+          <span style="opacity:0.45;font-size:18px;">›</span>
         </div>
         <div class="ios-row" onclick="reportError()">
           <div>
             <div style="font-weight:600;">🐞 Сообщить об ошибке</div>
             <div class="sub">Бот откроет чат и попросит описать баг</div>
           </div>
-          <span style="opacity:0.6;">›</span>
+          <span style="opacity:0.45;font-size:18px;">›</span>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- НИЖНЯЯ НАВИГАЦИЯ -->
+  <!-- НИЖНЯЯ НАВИГАЦИЯ (как в Telegram iOS) -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home" onclick="switchTab('home')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
       <span>Главная</span>
     </button>
     <button class="nav-item" data-tab="search" onclick="switchTab('search')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <span>Поиск</span>
     </button>
     <button class="nav-item" data-tab="my" onclick="switchTab('my')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
       <span>Мои</span>
     </button>
     <button class="nav-item" data-tab="settings" onclick="switchTab('settings')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       <span>Настройки</span>
     </button>
   </nav>
 
-  <!-- МОДАЛКА СОЗДАНИЯ / РЕДАКТИРОВАНИЯ -->
+  <!-- МОДАЛКА / ШТОРКА -->
   <div id="sheet-backdrop" class="sheet-backdrop" onclick="if(event.target===this) closeSheet()">
     <div class="sheet" id="sheet-body"></div>
   </div>
@@ -517,28 +624,33 @@ const tg = window.Telegram?.WebApp || {
   initData: "",
   expand: () => {},
   showAlert: (m) => alert(m),
-  close: () => {}
+  close: () => {},
+  colorScheme: "light"
 };
 tg.expand();
 
-const TIME_FORMATS = [
-  { id: "hms", label: "Только ЧЧ:ММ:СС", desc: "Например: 312:15:04" },
-  { id: "hms_ms", label: "С миллисекундами", desc: "ЧЧ:ММ:СС.МС" },
-  { id: "dhms", label: "С днями", desc: "13 д. 05:22:10" },
-  { id: "wdhms", label: "С неделями и днями", desc: "1 нед. 6 д. 05:22:10" },
-  { id: "mdhms", label: "С месяцами и днями", desc: "0 мес. 13 д. 05:22:10" },
-  { id: "mwdhms", label: "С месяцами, неделями и днями", desc: "0 мес. 1 нед. 6 д. 05:22:10" },
-  { id: "ydhms", label: "С годами и днями", desc: "1 г. 13 д. 05:22:10" },
-  { id: "ywdhms", label: "С годами, неделями и днями", desc: "1 г. 1 нед. 6 д. 05:22:10" },
-  { id: "ymdhms", label: "С годами, месяцами и днями", desc: "1 г. 0 мес. 13 д. 05:22:10" },
-  { id: "ymwdhms", label: "С годами, месяцами, неделями и днями", desc: "1 г. 0 мес. 1 нед. 6 д. 05:22:10" },
+// Set color scheme
+const scheme = tg.colorScheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.body.dataset.scheme = scheme;
+
+const UNIT_DEFS = [
+  { key: "y", label: "Год" },
+  { key: "m", label: "Месяц" },
+  { key: "w", label: "Неделя" },
+  { key: "d", label: "День" },
+  { key: "h", label: "ЧЧ" },
+  { key: "n", label: "ММ" },
+  { key: "s", label: "СС" },
+  { key: "f", label: "МС" }
 ];
 
 const state = {
   timers: [],
   presets: [],
   nearest: null,
-  timeFormat: "dhms",
+  timeFormat: "dhns",
+  timeFormatCfg: { y:false, m:false, w:false, d:true, h:true, n:true, s:true, f:false },
+  formatDraft: null,
   editingTimer: null,
   reminderDraft: null,
 };
@@ -578,46 +690,93 @@ function switchTab(name) {
   });
 }
 
+/* ---------- TIME FORMAT PARSE/SERIALIZE ---------- */
+function parseTimeFormat(fmt) {
+  const def = { y:false, m:false, w:false, d:true, h:true, n:true, s:true, f:false };
+  if (!fmt) return def;
+  const legacy = {
+    hms: { h:true, n:true, s:true },
+    hms_ms: { h:true, n:true, s:true, f:true },
+    dhms: { d:true, h:true, n:true, s:true },
+    wdhms: { w:true, d:true, h:true, n:true, s:true },
+    mdhms: { m:true, d:true, h:true, n:true, s:true },
+    mwdhms: { m:true, w:true, d:true, h:true, n:true, s:true },
+    ydhms: { y:true, d:true, h:true, n:true, s:true },
+    ywdhms: { y:true, w:true, d:true, h:true, n:true, s:true },
+    ymdhms: { y:true, m:true, d:true, h:true, n:true, s:true },
+    ymwdhms: { y:true, m:true, w:true, d:true, h:true, n:true, s:true },
+  };
+  if (legacy[fmt]) {
+    return { ...def, ...legacy[fmt] };
+  }
+  const cfg = { y:false, m:false, w:false, d:false, h:false, n:false, s:false, f:false };
+  for (const ch of fmt) {
+    if (ch in cfg) cfg[ch] = true;
+  }
+  if (!cfg.y && !cfg.m && !cfg.w && !cfg.d && !cfg.h && !cfg.n && !cfg.s && !cfg.f) {
+    return def;
+  }
+  return cfg;
+}
+
+function serializeTimeFormat(cfg) {
+  return UNIT_DEFS.filter(u => cfg[u.key]).map(u => u.key).join("") || "dhns";
+}
+
+function formatSummary(cfg) {
+  const names = [];
+  if (cfg.y) names.push("Год");
+  if (cfg.m) names.push("Месяц");
+  if (cfg.w) names.push("Неделя");
+  if (cfg.d) names.push("День");
+  const timeParts = [];
+  if (cfg.h) timeParts.push("ЧЧ");
+  if (cfg.n) timeParts.push("ММ");
+  if (cfg.s) timeParts.push("СС");
+  if (cfg.f) timeParts.push("МС");
+  if (timeParts.length) names.push(timeParts.join(":"));
+  return names.join(" • ") || "Не выбрано";
+}
+
 /* ---------- THEMES ---------- */
 function getTheme(title = "", category = "") {
   const t = (title + " " + category).toLowerCase();
   if (/новый год|рождеств|new year|christmas|2027/.test(t)) {
-    return { cls: "theme-newyear", emoji: "🎄", particles: ["❄️", "❄", "✨"], badge: "🎄 Новый год" };
+    return { cls: "theme-newyear", particles: ["❄️", "❄", "✨"], badge: "🎄 Новый год" };
   }
   if (/9 мая|победа|may 9/.test(t)) {
-    return { cls: "theme-may9", emoji: "⭐", particles: ["✨", "⭐"], badge: "🎖 9 Мая" };
+    return { cls: "theme-may9", particles: ["✨", "⭐"], badge: "🎖 9 Мая" };
   }
   if (/8 март|женск|spring|весна/.test(t)) {
-    return { cls: "theme-mar8", emoji: "🌷", particles: ["🌸", "🌷", "✨"], badge: "🌷 8 Марта" };
+    return { cls: "theme-mar8", particles: ["🌸", "🌷", "✨"], badge: "🌷 8 Марта" };
   }
   if (/23 фев|защитник|отечеств/.test(t)) {
-    return { cls: "theme-feb23", emoji: "🎖", particles: ["⭐", "✨"], badge: "🎖 23 Февраля" };
+    return { cls: "theme-feb23", particles: ["⭐", "✨"], badge: "🎖 23 Февраля" };
   }
   if (/1 мая|труда|весны/.test(t)) {
-    return { cls: "theme-may1", emoji: "🌿", particles: ["🌿", "☀️"], badge: "🌿 1 Мая" };
+    return { cls: "theme-may1", particles: ["🌿", "☀️"], badge: "🌿 1 Мая" };
   }
   if (/1 сентябр|знаний|школ/.test(t)) {
-    return { cls: "theme-sep1", emoji: "🍁", particles: ["🍁", "🍂", "📚"], badge: "🍁 1 Сентября" };
+    return { cls: "theme-sep1", particles: ["🍁", "🍂", "📚"], badge: "🍁 1 Сентября" };
   }
   if (/день рожд|birthday|др\b/.test(t)) {
-    return { cls: "theme-birthday", emoji: "🎂", particles: ["🎉", "🎈", "✨"], badge: "🎂 День рождения" };
+    return { cls: "theme-birthday", particles: ["🎉", "🎈", "✨"], badge: "🎂 День рождения" };
   }
   if (/отпуск|море|лето|путешеств|vacation/.test(t)) {
-    return { cls: "theme-vacation", emoji: "🌊", particles: ["🌊", "☀️", "✨"], badge: "🏖 Отпуск" };
+    return { cls: "theme-vacation", particles: ["🌊", "☀️", "✨"], badge: "🏖 Отпуск" };
   }
   if (/хэллоуин|halloween/.test(t)) {
-    return { cls: "theme-halloween", emoji: "🎃", particles: ["🎃", "👻", "🦇"], badge: "🎃 Хэллоуин" };
+    return { cls: "theme-halloween", particles: ["🎃", "👻", "🦇"], badge: "🎃 Хэллоуин" };
   }
   if (/гта|gta|игр|релиз|game/.test(t)) {
-    return { cls: "theme-gaming", emoji: "🎮", particles: ["✨", "⚡"], badge: "🎮 Релиз" };
+    return { cls: "theme-gaming", particles: ["✨", "⚡"], badge: "🎮 Релиз" };
   }
-  return { cls: "theme-default", emoji: "⏱", particles: ["✨"], badge: category || "Событие" };
+  return { cls: "theme-default", particles: ["✨"], badge: category || "Событие" };
 }
 
 function renderParticles(theme) {
-  const count = 6;
   let html = "";
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < 6; i++) {
     const ch = theme.particles[i % theme.particles.length];
     const left = Math.floor(Math.random() * 92) + 2;
     const delay = (Math.random() * 6).toFixed(1);
@@ -628,7 +787,7 @@ function renderParticles(theme) {
   return html;
 }
 
-/* ---------- COUNTDOWN FORMATS ---------- */
+/* ---------- COUNTDOWN FORMATS (FIXED) ---------- */
 function addMonthsClamped(date, months) {
   const d = new Date(date.getTime());
   const day = d.getDate();
@@ -643,93 +802,98 @@ function pad2(n, len = 2) {
   return String(Math.max(0, n)).padStart(len, "0");
 }
 
-function formatCountdown(targetStr, fmt = state.timeFormat) {
+function formatCountdown(targetStr, cfgOverride = null) {
+  const cfg = cfgOverride || state.timeFormatCfg || parseTimeFormat(state.timeFormat);
   const target = new Date(targetStr).getTime();
   const nowMs = Date.now();
-  let diff = target - nowMs;
+  const diff = target - nowMs;
   if (isNaN(target)) return "—";
   if (diff <= 0) return "Событие наступило! 🎉";
 
-  const totalHours = Math.floor(diff / 3600000);
-  const totalMinutes = Math.floor((diff % 3600000) / 60000);
-  const totalSeconds = Math.floor((diff % 60000) / 1000);
-  const ms = Math.floor(diff % 1000);
+  const hasCal = cfg.y || cfg.m || cfg.w || cfg.d;
 
-  if (fmt === "hms") {
-    return `${pad2(totalHours)}:${pad2(totalMinutes)}:${pad2(totalSeconds)}`;
-  }
-  if (fmt === "hms_ms") {
-    return `${pad2(totalHours)}:${pad2(totalMinutes)}:${pad2(totalSeconds)}.${pad2(ms, 3)}`;
-  }
-
-  const totalDays = Math.floor(diff / 86400000);
-  if (fmt === "dhms") {
-    return `${totalDays} д. ${pad2(totalHours % 24)}:${pad2(totalMinutes)}:${pad2(totalSeconds)}`;
-  }
-  if (fmt === "wdhms") {
-    const w = Math.floor(totalDays / 7);
-    const d = totalDays % 7;
-    return `${w} нед. ${d} д. ${pad2(totalHours % 24)}:${pad2(totalMinutes)}:${pad2(totalSeconds)}`;
+  if (!hasCal) {
+    const totalHours = Math.floor(diff / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    const ms = Math.floor(diff % 1000);
+    const parts = [];
+    if (cfg.h) parts.push(pad2(totalHours));
+    if (cfg.n) parts.push(pad2(minutes));
+    if (cfg.s) parts.push(pad2(seconds));
+    if (cfg.f) parts.push(pad2(ms, 3));
+    return parts.join(":") || "0";
   }
 
-  // Calendar-aware calculations for month/year formats
-  const now = new Date(nowMs);
   const tDate = new Date(target);
+  let base = new Date(nowMs);
   let years = 0;
-  let cursor = new Date(now.getTime());
-  if (fmt.startsWith("y")) {
-    years = tDate.getFullYear() - now.getFullYear();
-    cursor = addMonthsClamped(now, years * 12);
-    if (cursor.getTime() > target) {
+
+  if (cfg.y) {
+    years = tDate.getFullYear() - base.getFullYear();
+    let test = addMonthsClamped(base, years * 12);
+    if (test.getTime() > target) {
       years--;
-      cursor = addMonthsClamped(now, years * 12);
+      test = addMonthsClamped(base, years * 12);
     }
+    base = test;
   }
 
   let months = 0;
-  if (fmt === "mdhms" || fmt === "mwdhms" || fmt === "ymdhms" || fmt === "ymwdhms") {
-    const approxM = (tDate.getFullYear() - cursor.getFullYear()) * 12 + (tDate.getMonth() - cursor.getMonth());
-    cursor = addMonthsClamped(cursor, approxM);
-    months = approxM;
-    if (cursor.getTime() > target) {
-      months--;
-      cursor = addMonthsClamped(cursor, months);
+  if (cfg.m) {
+    const baseBeforeMonths = base;
+    let approx = (tDate.getFullYear() - baseBeforeMonths.getFullYear()) * 12
+               + (tDate.getMonth() - baseBeforeMonths.getMonth());
+    if (approx < 0) approx = 0;
+    let test = addMonthsClamped(baseBeforeMonths, approx);
+    if (test.getTime() > target) {
+      approx--;
+      if (approx < 0) approx = 0;
+      test = addMonthsClamped(baseBeforeMonths, approx);
     }
+    months = approx;
+    base = test;
   }
 
-  let rem = target - cursor.getTime();
-  if (rem < 0) rem = 0;
-  const remDays = Math.floor(rem / 86400000);
-  const remHours = Math.floor((rem % 86400000) / 3600000);
-  const remMinutes = Math.floor((rem % 3600000) / 60000);
-  const remSeconds = Math.floor((rem % 60000) / 1000);
-  const timeStr = `${pad2(remHours)}:${pad2(remMinutes)}:${pad2(remSeconds)}`;
+  const rem = Math.max(0, target - base.getTime());
+  const totalRemDays = Math.floor(rem / 86400000);
+  let weeks = 0;
+  let days = 0;
 
-  if (fmt === "mdhms") {
-    return `${months} мес. ${remDays} д. ${timeStr}`;
+  if (cfg.w) {
+    weeks = Math.floor(totalRemDays / 7);
+    days = cfg.d ? (totalRemDays % 7) : 0;
+  } else if (cfg.d) {
+    days = totalRemDays;
   }
-  if (fmt === "mwdhms") {
-    const w = Math.floor(remDays / 7);
-    const d = remDays % 7;
-    return `${months} мес. ${w} нед. ${d} д. ${timeStr}`;
+
+  let timeMs = rem;
+  if (cfg.w || cfg.d) {
+    timeMs = rem % 86400000;
   }
-  if (fmt === "ydhms") {
-    return `${years} г. ${remDays} д. ${timeStr}`;
+
+  const hours = Math.floor(timeMs / 3600000);
+  const minutes = Math.floor((timeMs % 3600000) / 60000);
+  const seconds = Math.floor((timeMs % 60000) / 1000);
+  const ms = Math.floor(timeMs % 1000);
+
+  const dateParts = [];
+  if (cfg.y) dateParts.push(`${years} г.`);
+  if (cfg.m) dateParts.push(`${months} мес.`);
+  if (cfg.w) dateParts.push(`${weeks} нед.`);
+  if (cfg.d) dateParts.push(`${days} д.`);
+
+  const timeParts = [];
+  if (cfg.h) timeParts.push(pad2(hours));
+  if (cfg.n) timeParts.push(pad2(minutes));
+  if (cfg.s) timeParts.push(pad2(seconds));
+  if (cfg.f) {
+    if (timeParts.length) timeParts[timeParts.length - 1] += "." + pad2(ms, 3);
+    else timeParts.push(pad2(ms, 3));
   }
-  if (fmt === "ywdhms") {
-    const w = Math.floor(remDays / 7);
-    const d = remDays % 7;
-    return `${years} г. ${w} нед. ${d} д. ${timeStr}`;
-  }
-  if (fmt === "ymdhms") {
-    return `${years} г. ${months} мес. ${remDays} д. ${timeStr}`;
-  }
-  if (fmt === "ymwdhms") {
-    const w = Math.floor(remDays / 7);
-    const d = remDays % 7;
-    return `${years} г. ${months} мес. ${w} нед. ${d} д. ${timeStr}`;
-  }
-  return `${remDays} д. ${timeStr}`;
+
+  const timeStr = timeParts.length ? timeParts.join(":") : "";
+  return [...dateParts, timeStr].filter(Boolean).join(" ") || "0";
 }
 
 function formatDateRu(iso) {
@@ -749,11 +913,11 @@ function updateCountdowns() {
 
 function restartCountdownTimer() {
   if (countdownTimer) clearInterval(countdownTimer);
-  const delay = state.timeFormat === "hms_ms" ? 50 : 500;
+  const delay = state.timeFormatCfg.f ? 50 : 500;
   countdownTimer = setInterval(updateCountdowns, delay);
 }
 
-/* ---------- REMINDER CONFIG SUMMARY ---------- */
+/* ---------- REMINDER SUMMARY ---------- */
 function reminderSummary(cfg) {
   if (!cfg || cfg.type === "none") return "🔕 Без напоминаний";
   if (cfg.type === "interval") {
@@ -794,20 +958,22 @@ function buildTimerCard(item, opts = {}) {
   const fav = item.is_favorite;
   const countdownClass = opts.large ? "" : "small";
   const badge = opts.badge || theme.badge;
+  const animate = opts.animate !== false;
+  const animStyle = animate ? `animation-delay:${opts.delay || 0}ms` : `animation:none;`;
 
   let actions = "";
   if (isPreset) {
-    actions = `<button class="on-card-btn" onclick="addPreset(${item.id})">⭐ Добавить в избранное</button>`;
+    actions = `<button class="on-card-btn" onclick="addPreset(${item.id}, this)">⭐ Добавить в избранное</button>`;
   } else {
     actions = `
       <button class="on-card-btn" onclick="openReminderSheet(${item.id})">⏰ Напоминания</button>
-      <button class="on-card-btn" onclick="toggleFavorite(${item.id}, ${!fav})">${fav ? "☆ Убрать из избранного" : "⭐ В избранное"}</button>
-      <button class="on-card-btn danger" onclick="deleteTimer(${item.id})">🗑 Удалить</button>
+      <button class="on-card-btn" onclick="toggleFavorite(${item.id}, ${!fav}, this)">${fav ? "☆ Убрать из избранного" : "⭐ В избранное"}</button>
+      <button class="on-card-btn danger" onclick="deleteTimer(${item.id}, this)">🗑 Удалить</button>
     `;
   }
 
   return `
-    <div class="gift-card ${theme.cls}" style="animation-delay:${opts.delay || 0}ms">
+    <div class="gift-card ${theme.cls}" style="${animStyle}">
       ${renderParticles(theme)}
       <div class="card-content">
         <div class="card-top">
@@ -824,7 +990,7 @@ function buildTimerCard(item, opts = {}) {
   `;
 }
 
-function renderHome() {
+function renderHome(animate = true) {
   const container = document.getElementById("nearest-container");
   const upcoming = document.getElementById("home-upcoming");
 
@@ -838,19 +1004,17 @@ function renderHome() {
   const label = n.source === "favorite" ? "Ближайшее из избранного" : "Ближайший праздник";
   container.innerHTML = `
     <div class="nearest-label">${label}</div>
-    ${buildTimerCard(n, { large: true, badge: getTheme(n.title, n.category || "").badge, delay: 0 })}
+    ${buildTimerCard(n, { large: true, badge: getTheme(n.title, n.category || "").badge, delay: 0, animate })}
   `;
 
-  const others = (state.favorites || [])
-    .filter(t => t.id !== n.id)
-    .slice(0, 3);
+  const others = (state.favorites || []).filter(t => t.id !== n.id).slice(0, 3);
   upcoming.innerHTML = others.length
-    ? `<div class="nearest-label" style="margin:12px 4px 6px;color:var(--hint);">Следующие из избранного</div>` +
-      others.map((t, i) => buildTimerCard(t, { delay: (i + 1) * 60 })).join("")
+    ? `<div class="nearest-label">Следующие из избранного</div>` +
+      others.map((t, i) => buildTimerCard(t, { delay: (i + 1) * 60, animate })).join("")
     : "";
 }
 
-function renderSearch() {
+function renderSearch(animate = true) {
   const q = (document.getElementById("search-input").value || "").toLowerCase().trim();
   const container = document.getElementById("search-results");
   const favTitles = new Set(state.timers.filter(t => t.is_favorite).map(t => t.title));
@@ -867,8 +1031,9 @@ function renderSearch() {
   container.innerHTML = filtered.map((p, i) => {
     const theme = getTheme(p.title, p.category);
     const inFav = favTitles.has(p.title);
+    const animStyle = animate ? `animation-delay:${i * 50}ms` : `animation:none;`;
     return `
-      <div class="gift-card ${theme.cls}" style="animation-delay:${i * 50}ms">
+      <div class="gift-card ${theme.cls}" style="${animStyle}">
         ${renderParticles(theme)}
         <div class="card-content">
           <div class="card-top"><span class="card-badge">${theme.badge}</span></div>
@@ -878,7 +1043,7 @@ function renderSearch() {
           <div class="card-actions">
             ${inFav
               ? `<button class="on-card-btn" disabled style="opacity:0.7;">Уже в избранном</button>`
-              : `<button class="on-card-btn" onclick="addPreset(${p.id})">⭐ Добавить в избранное</button>`}
+              : `<button class="on-card-btn" onclick="addPreset(${p.id}, this)">⭐ Добавить в избранное</button>`}
           </div>
         </div>
       </div>
@@ -886,40 +1051,94 @@ function renderSearch() {
   }).join("");
 }
 
-function renderMyTimers() {
+function renderMyTimers(animate = true) {
   const container = document.getElementById("my-list");
   if (!state.timers.length) {
     container.innerHTML = `<div class="empty-state">Таймеров пока нет. Добавьте событие из поиска или создайте свой.</div>`;
     return;
   }
   container.innerHTML = state.timers
-    .map((t, i) => buildTimerCard(t, { delay: i * 50 }))
+    .map((t, i) => buildTimerCard(t, { delay: i * 50, animate }))
     .join("");
 }
 
-function renderSettings() {
-  const list = document.getElementById("time-format-list");
-  list.innerHTML = TIME_FORMATS.map(f => `
-    <div class="ios-row ${state.timeFormat === f.id ? "selected" : ""}" onclick="setTimeFormat('${f.id}')">
-      <div>
-        <div style="font-weight:600;">${f.label}</div>
-        <div class="sub">${f.desc}</div>
-      </div>
-      <div class="check"></div>
-    </div>
-  `).join("");
+function updateSettingsSummary() {
+  const el = document.getElementById("format-summary-text");
+  if (el) el.textContent = formatSummary(state.timeFormatCfg);
 }
 
-async function setTimeFormat(fmt) {
-  state.timeFormat = fmt;
-  localStorage.setItem("timer_time_format", fmt);
-  renderSettings();
+/* ---------- FORMAT SHEET ---------- */
+function openFormatSheet() {
+  state.formatDraft = { ...state.timeFormatCfg };
+  renderFormatSheet();
+  document.getElementById("sheet-backdrop").classList.add("open");
+}
+
+function renderFormatSheet() {
+  const body = document.getElementById("sheet-body");
+  const cfg = state.formatDraft || state.timeFormatCfg;
+  const sampleTarget = new Date(Date.now() + 12 * 86400000 + 5 * 3600000 + 22 * 60000 + 10000).toISOString();
+  const preview = formatCountdown(sampleTarget, cfg);
+
+  const calRows = UNIT_DEFS.slice(0, 4).map(u => fmtRowHtml(u, cfg[u.key])).join("");
+  const timeRows = UNIT_DEFS.slice(4).map(u => fmtRowHtml(u, cfg[u.key])).join("");
+
+  body.innerHTML = `
+    <div class="sheet-grabber"></div>
+    <div class="sheet-title">Выбор формата</div>
+
+    <div class="ios-group-title">Календарь</div>
+    <div class="ios-group" style="padding:0 12px;">${calRows}</div>
+
+    <div class="ios-group-title">Время</div>
+    <div class="ios-group" style="padding:0 12px;">${timeRows}</div>
+
+    <div class="fmt-preview">${preview}</div>
+
+    <button class="primary" onclick="saveFormatSheet()">Сохранить формат</button>
+    <button class="secondary" style="width:100%;margin-top:8px;" onclick="closeSheet()">Отмена</button>
+  `;
+}
+
+function fmtRowHtml(u, enabled) {
+  return `
+    <div class="fmt-row">
+      <div class="fmt-label">${u.label}:</div>
+      <div class="fmt-toggle">
+        <button class="fmt-btn ${enabled ? 'active' : ''}" onclick="setFormatUnit('${u.key}', true)">есть</button>
+        <button class="fmt-btn ${!enabled ? 'active' : ''}" onclick="setFormatUnit('${u.key}', false)">нет</button>
+      </div>
+    </div>
+  `;
+}
+
+function setFormatUnit(key, val) {
+  const draft = { ...state.formatDraft };
+  draft[key] = val;
+  const anyOn = UNIT_DEFS.some(u => draft[u.key]);
+  if (!anyOn) {
+    showToast("Выберите хотя бы одну единицу");
+    return;
+  }
+  state.formatDraft = draft;
+  renderFormatSheet();
+}
+
+async function saveFormatSheet() {
+  const cfg = state.formatDraft;
+  const compact = serializeTimeFormat(cfg);
+  state.timeFormat = compact;
+  state.timeFormatCfg = parseTimeFormat(compact);
+  localStorage.setItem("timer_time_format", compact);
   restartCountdownTimer();
   updateCountdowns();
+  updateSettingsSummary();
+  closeSheet();
+  showToast("Формат сохранён");
   try {
     await api("/api/settings", {
       method: "PATCH",
-      body: JSON.stringify({ time_format: fmt }),
+      body: JSON.stringify({ time_format: compact }),
     });
   } catch (e) {
     console.warn("save settings failed:", e);
@@ -927,26 +1146,28 @@ async function setTimeFormat(fmt) {
 }
 
 /* ---------- ACTIONS ---------- */
-async function loadBootstrap() {
+async function loadBootstrap(animate = true) {
   try {
     const data = await api("/api/bootstrap");
     state.timers = data.timers || [];
     state.presets = data.presets || [];
     state.nearest = data.nearest;
     const localFmt = localStorage.getItem("timer_time_format");
-    state.timeFormat = localFmt || data.time_format || "dhms";
+    const fmt = localFmt || data.time_format || "dhns";
+    state.timeFormat = fmt;
+    state.timeFormatCfg = parseTimeFormat(fmt);
     restartCountdownTimer();
-    renderHome();
-    renderSearch();
-    renderMyTimers();
-    renderSettings();
+    renderHome(animate);
+    renderSearch(animate);
+    renderMyTimers(animate);
+    updateSettingsSummary();
   } catch (e) {
     console.error(e);
     showToast("Ошибка загрузки данных");
   }
 }
 
-async function addPreset(presetId) {
+async function addPreset(presetId, btnEl) {
   try {
     await api("/api/timers", {
       method: "POST",
@@ -956,20 +1177,29 @@ async function addPreset(presetId) {
         is_favorite: true,
       }),
     });
+    if (btnEl) {
+      btnEl.textContent = "Уже в избранном";
+      btnEl.disabled = true;
+      btnEl.style.opacity = "0.7";
+    }
     showToast("Добавлено в избранное!");
-    await loadBootstrap();
+    await loadBootstrap(false);
   } catch (e) {
     tg.showAlert("Ошибка: " + e.message);
   }
 }
 
-async function toggleFavorite(id, isFav) {
+async function toggleFavorite(id, isFav, btnEl) {
   try {
     await api(`/api/timers/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ is_favorite: isFav }),
     });
-    await loadBootstrap();
+    if (btnEl) {
+      btnEl.textContent = isFav ? "☆ Убрать из избранного" : "⭐ В избранное";
+      btnEl.onclick = () => toggleFavorite(id, !isFav, btnEl);
+    }
+    await loadBootstrap(false);
   } catch (e) {
     tg.showAlert("Ошибка: " + e.message);
   }
@@ -979,7 +1209,7 @@ async function deleteTimer(id) {
   try {
     await api(`/api/timers/${id}`, { method: "DELETE" });
     showToast("Таймер удалён");
-    await loadBootstrap();
+    await loadBootstrap(false);
   } catch (e) {
     tg.showAlert("Ошибка: " + e.message);
   }
@@ -1054,7 +1284,7 @@ async function createTimer() {
     });
     closeSheet();
     showToast("Таймер создан!");
-    await loadBootstrap();
+    await loadBootstrap(false);
   } catch (e) {
     tg.showAlert("Ошибка: " + e.message);
   }
@@ -1289,17 +1519,16 @@ async function saveReminderConfig() {
     });
     closeSheet();
     showToast("Напоминания обновлены!");
-    await loadBootstrap();
+    await loadBootstrap(false);
   } catch (e) {
     tg.showAlert("Ошибка: " + e.message);
   }
 }
 
-// Init
 if (!tg.initData) {
   console.warn("initData пуст — откройте Mini App через Telegram");
 }
-loadBootstrap();
+loadBootstrap(true);
 </script>
 </body>
 </html>
