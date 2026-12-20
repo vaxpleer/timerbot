@@ -8,10 +8,10 @@ from aiogram.utils.web_app import safe_parse_webapp_init_data
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from database import (
-    SessionLocal, EventPreset, UserTimer, User, register_or_update_user, log_event, utcnow
+    SessionLocal, EventPreset, UserTimer, User, log_event, utcnow
 )
 
 BOT_TOKEN = None
@@ -47,10 +47,13 @@ def _parse_json(val: str | None):
         return None
 
 
-def serialize_timer(t: UserTimer):
+def serialize_timer(t: UserTimer, fav_counts: dict | None = None):
     cfg = _parse_json(t.reminder_config)
     if cfg is None:
         cfg = {"type": "interval", "minutes": t.reminder_interval} if t.reminder_interval > 0 else {"type": "none"}
+    count = 0
+    if fav_counts:
+        count = fav_counts.get(t.title, 0)
     return {
         "id": t.id,
         "title": t.title,
@@ -58,17 +61,22 @@ def serialize_timer(t: UserTimer):
         "reminder_interval": t.reminder_interval,
         "reminder_config": cfg,
         "is_favorite": t.is_favorite,
+        "fav_count": count,
         "last_reminded_at": t.last_reminded_at.isoformat() if t.last_reminded_at else None,
     }
 
 
-def serialize_preset(p: EventPreset):
+def serialize_preset(p: EventPreset, fav_counts: dict | None = None):
+    count = 0
+    if fav_counts:
+        count = fav_counts.get(p.title, 0)
     return {
         "id": p.id,
         "title": p.title,
         "category": p.category,
         "target_date": p.target_date.isoformat(),
         "description": p.description,
+        "fav_count": count,
     }
 
 
@@ -101,6 +109,14 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
         except Exception as e:
             raise HTTPException(status_code=401, detail=f"Invalid initData: {e}")
 
+    async def get_fav_counts(session) -> dict:
+        rows = await session.execute(
+            select(UserTimer.title, func.count(UserTimer.id))
+            .where(UserTimer.is_favorite.is_(True))
+            .group_by(UserTimer.title)
+        )
+        return {title: int(cnt) for title, cnt in rows.all()}
+
     @app.get("/health")
     async def health():
         return {"status": "ok"}
@@ -132,25 +148,27 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
             )
             presets = presets_rows.scalars().all()
 
+            fav_counts = await get_fav_counts(session)
+
         favorites_future = [t for t in timers if t.is_favorite and t.target_date > now]
         presets_future = [p for p in presets if p.target_date > now]
 
         nearest = None
         if favorites_future:
-            nearest = {"source": "favorite", **serialize_timer(favorites_future[0])}
+            nearest = {"source": "favorite", **serialize_timer(favorites_future[0], fav_counts)}
         elif presets_future:
-            nearest = {"source": "preset", **serialize_preset(presets_future[0])}
+            nearest = {"source": "preset", **serialize_preset(presets_future[0], fav_counts)}
         elif timers:
-            nearest = {"source": "favorite", **serialize_timer(timers[-1])}
+            nearest = {"source": "favorite", **serialize_timer(timers[-1], fav_counts)}
 
         await log_event("webapp_open", user_id)
 
         return {
             "user_id": user_id,
             "time_format": (user.time_format if user and user.time_format else "dhns"),
-            "timers": [serialize_timer(t) for t in timers],
-            "favorites": [serialize_timer(t) for t in timers if t.is_favorite],
-            "presets": [serialize_preset(p) for p in presets],
+            "timers": [serialize_timer(t, fav_counts) for t in timers],
+            "favorites": [serialize_timer(t, fav_counts) for t in timers if t.is_favorite],
+            "presets": [serialize_preset(p, fav_counts) for p in presets],
             "nearest": nearest,
         }
 
@@ -175,13 +193,51 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
     @app.get("/api/search")
     async def api_search(q: str = "", user_id: int = Depends(get_user_id)):
         async with SessionLocal() as session:
-            stmt = select(EventPreset).order_by(EventPreset.target_date.asc())
-            if q.strip():
-                like = f"%{q.strip()}%"
-                stmt = stmt.where(EventPreset.title.ilike(like) | EventPreset.category.ilike(like))
-            rows = await session.execute(stmt)
-            presets = rows.scalars().all()
-        return {"results": [serialize_preset(p) for p in presets]}
+            presets_rows = await session.execute(
+                select(EventPreset).order_by(EventPreset.target_date.asc())
+            )
+            presets = presets_rows.scalars().all()
+            timers_rows = await session.execute(
+                select(UserTimer)
+                .where(UserTimer.user_id == user_id)
+                .order_by(UserTimer.target_date.asc())
+            )
+            timers = timers_rows.scalars().all()
+            fav_counts = await get_fav_counts(session)
+
+        ql = q.strip().lower()
+
+        combined = []
+        user_titles = set()
+        for t in timers:
+            user_titles.add(t.title.lower())
+            if ql and ql not in t.title.lower():
+                continue
+            item = {
+                "source": "favorite",
+                **serialize_timer(t, fav_counts),
+                "is_user": True,
+            }
+            combined.append(item)
+
+        for p in presets:
+            if p.title.lower() in user_titles:
+                continue
+            if ql and ql not in p.title.lower() and ql not in (p.category or "").lower():
+                continue
+            item = {
+                "source": "preset",
+                **serialize_preset(p, fav_counts),
+                "is_user": False,
+            }
+            combined.append(item)
+
+        combined.sort(key=lambda x: (
+            0 if (x.get("is_user") and x.get("is_favorite")) else 1,
+            -(x.get("fav_count") or 0),
+            x.get("target_date") or "",
+        ))
+        return {"results": combined}
 
     @app.post("/api/timers")
     async def api_create_timer(body: TimerCreate, user_id: int = Depends(get_user_id)):
@@ -240,7 +296,8 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
             await session.commit()
             await session.refresh(timer)
             await log_event("timer_created", user_id, title)
-            return serialize_timer(timer)
+            fav_counts = await get_fav_counts(session)
+            return serialize_timer(timer, fav_counts)
 
     @app.patch("/api/timers/{timer_id}")
     async def api_update_timer(timer_id: int, body: TimerUpdate, user_id: int = Depends(get_user_id)):
@@ -272,7 +329,8 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
 
             await session.commit()
             await session.refresh(timer)
-            return serialize_timer(timer)
+            fav_counts = await get_fav_counts(session)
+            return serialize_timer(timer, fav_counts)
 
     @app.delete("/api/timers/{timer_id}")
     async def api_delete_timer(timer_id: int, user_id: int = Depends(get_user_id)):
