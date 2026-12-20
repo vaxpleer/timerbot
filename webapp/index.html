@@ -175,7 +175,9 @@
       align-items: center;
       gap: 8px;
       margin-bottom: 8px;
+      flex-wrap: wrap;
     }
+    .card-badges { display: flex; gap: 6px; flex-wrap: wrap; }
     .card-badge {
       display: inline-flex;
       align-items: center;
@@ -270,6 +272,19 @@
       background: linear-gradient(135deg, #1b263b, #4361ee, #7209b7);
       --pattern: linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px);
       background-size: 44px 44px;
+    }
+    .theme-tech {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a, #3b82f6);
+      --pattern: radial-gradient(circle, rgba(147,197,253,0.32) 1.5px, transparent 2.5px);
+      border: 1px solid rgba(147, 197, 253, 0.4);
+    }
+    .theme-festival {
+      background: linear-gradient(135deg, #7c2d12, #ea580c, #f59e0b);
+      --pattern: conic-gradient(from 45deg, rgba(255,255,255,0.14) 0 25%, transparent 25% 50%, rgba(255,255,255,0.14) 50% 75%, transparent 75%);
+    }
+    .theme-sale {
+      background: linear-gradient(135deg, #111827, #991b1b, #ef4444);
+      --pattern: radial-gradient(circle, rgba(255,255,255,0.22) 1px, transparent 2px);
     }
     .theme-default {
       background: linear-gradient(135deg, #2b5876, #4e4376);
@@ -449,7 +464,6 @@
       box-shadow: 0 6px 16px rgba(10,132,255,0.32);
     }
 
-    /* Format sheet rows (есть/нет) */
     .fmt-row {
       display: flex;
       align-items: center;
@@ -548,7 +562,7 @@
     <!-- ПОИСК -->
     <div id="sec-search" class="section">
       <div class="ios-group" style="padding:10px 12px;">
-        <input id="search-input" type="text" placeholder="Поиск праздников и событий..." oninput="renderSearch()" style="margin:0;" />
+        <input id="search-input" type="text" placeholder="Поиск праздников, презентаций и моих таймеров..." oninput="renderSearch()" style="margin:0;" />
       </div>
       <div id="search-results"></div>
     </div>
@@ -592,7 +606,7 @@
     </div>
   </div>
 
-  <!-- НИЖНЯЯ НАВИГАЦИЯ (как в Telegram iOS) -->
+  <!-- НИЖНЯЯ НАВИГАЦИЯ -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home" onclick="switchTab('home')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
@@ -629,7 +643,6 @@ const tg = window.Telegram?.WebApp || {
 };
 tg.expand();
 
-// Set color scheme
 const scheme = tg.colorScheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 document.body.dataset.scheme = scheme;
 
@@ -741,14 +754,14 @@ function formatSummary(cfg) {
 /* ---------- THEMES ---------- */
 function getTheme(title = "", category = "") {
   const t = (title + " " + category).toLowerCase();
-  if (/новый год|рождеств|new year|christmas|2027/.test(t)) {
+  if (/новый год|рождеств|старый новый|new year|christmas|2027/.test(t)) {
     return { cls: "theme-newyear", particles: ["❄️", "❄", "✨"], badge: "🎄 Новый год" };
   }
   if (/9 мая|победа|may 9/.test(t)) {
     return { cls: "theme-may9", particles: ["✨", "⭐"], badge: "🎖 9 Мая" };
   }
-  if (/8 март|женск|spring|весна/.test(t)) {
-    return { cls: "theme-mar8", particles: ["🌸", "🌷", "✨"], badge: "🌷 8 Марта" };
+  if (/8 март|женск|маслениц|весна/.test(t)) {
+    return { cls: "theme-mar8", particles: ["🌸", "🌷", "✨"], badge: "🌷 Весна / 8 Марта" };
   }
   if (/23 фев|защитник|отечеств/.test(t)) {
     return { cls: "theme-feb23", particles: ["⭐", "✨"], badge: "🎖 23 Февраля" };
@@ -768,8 +781,17 @@ function getTheme(title = "", category = "") {
   if (/хэллоуин|halloween/.test(t)) {
     return { cls: "theme-halloween", particles: ["🎃", "👻", "🦇"], badge: "🎃 Хэллоуин" };
   }
-  if (/гта|gta|игр|релиз|game/.test(t)) {
-    return { cls: "theme-gaming", particles: ["✨", "⚡"], badge: "🎮 Релиз" };
+  if (/презентац|samsung|apple|google|xiaomi|huawei|sony|xbox|nintendo|unpacked|wwdc|показ|launch|event|гта|gta|игр|релиз/.test(t)) {
+    return { cls: "theme-tech", particles: ["✨", "⚡"], badge: "📱 Презентация" };
+  }
+  if (/фестиваль|fest|comic con|игромир|gamescom|tgs|выставк/.test(t)) {
+    return { cls: "theme-festival", particles: ["🎪", "✨", "🎵"], badge: "🎪 Фестиваль" };
+  }
+  if (/black friday|киберпонедельник|распродаж|sale/.test(t)) {
+    return { cls: "theme-sale", particles: ["🛍", "🔥", "✨"], badge: "🛍 Распродажа" };
+  }
+  if (/олимпиад|футбол|спорт|чемпионат/.test(t)) {
+    return { cls: "theme-gaming", particles: ["🏆", "✨"], badge: "🏆 Спорт" };
   }
   return { cls: "theme-default", particles: ["✨"], badge: category || "Событие" };
 }
@@ -787,7 +809,7 @@ function renderParticles(theme) {
   return html;
 }
 
-/* ---------- COUNTDOWN FORMATS (FIXED) ---------- */
+/* ---------- COUNTDOWN FORMATS (CASCADING CONVERSION) ---------- */
 function addMonthsClamped(date, months) {
   const d = new Date(date.getTime());
   const day = d.getDate();
@@ -799,7 +821,7 @@ function addMonthsClamped(date, months) {
 }
 
 function pad2(n, len = 2) {
-  return String(Math.max(0, n)).padStart(len, "0");
+  return String(Math.max(0, Math.floor(n))).padStart(len, "0");
 }
 
 function formatCountdown(targetStr, cfgOverride = null) {
@@ -810,25 +832,15 @@ function formatCountdown(targetStr, cfgOverride = null) {
   if (isNaN(target)) return "—";
   if (diff <= 0) return "Событие наступило! 🎉";
 
-  const hasCal = cfg.y || cfg.m || cfg.w || cfg.d;
-
-  if (!hasCal) {
-    const totalHours = Math.floor(diff / 3600000);
-    const minutes = Math.floor((diff % 3600000) / 60000);
-    const seconds = Math.floor((diff % 60000) / 1000);
-    const ms = Math.floor(diff % 1000);
-    const parts = [];
-    if (cfg.h) parts.push(pad2(totalHours));
-    if (cfg.n) parts.push(pad2(minutes));
-    if (cfg.s) parts.push(pad2(seconds));
-    if (cfg.f) parts.push(pad2(ms, 3));
-    return parts.join(":") || "0";
-  }
+  const anyActive = UNIT_DEFS.some(u => cfg[u.key]);
+  if (!anyActive) return "0";
 
   const tDate = new Date(target);
   let base = new Date(nowMs);
   let years = 0;
+  let months = 0;
 
+  // 1. Years (if active)
   if (cfg.y) {
     years = tDate.getFullYear() - base.getFullYear();
     let test = addMonthsClamped(base, years * 12);
@@ -839,7 +851,7 @@ function formatCountdown(targetStr, cfgOverride = null) {
     base = test;
   }
 
-  let months = 0;
+  // 2. Months (if active; if years disabled, months include total months)
   if (cfg.m) {
     const baseBeforeMonths = base;
     let approx = (tDate.getFullYear() - baseBeforeMonths.getFullYear()) * 12
@@ -855,27 +867,34 @@ function formatCountdown(targetStr, cfgOverride = null) {
     base = test;
   }
 
-  const rem = Math.max(0, target - base.getTime());
-  const totalRemDays = Math.floor(rem / 86400000);
-  let weeks = 0;
-  let days = 0;
+  // Remaining milliseconds cascades down through active units
+  let rem = Math.max(0, target - base.getTime());
+
+  let weeks = 0, days = 0, hours = 0, minutes = 0, seconds = 0, ms = 0;
 
   if (cfg.w) {
-    weeks = Math.floor(totalRemDays / 7);
-    days = cfg.d ? (totalRemDays % 7) : 0;
-  } else if (cfg.d) {
-    days = totalRemDays;
+    weeks = Math.floor(rem / (7 * 86400000));
+    rem %= (7 * 86400000);
   }
-
-  let timeMs = rem;
-  if (cfg.w || cfg.d) {
-    timeMs = rem % 86400000;
+  if (cfg.d) {
+    days = Math.floor(rem / 86400000);
+    rem %= 86400000;
   }
-
-  const hours = Math.floor(timeMs / 3600000);
-  const minutes = Math.floor((timeMs % 3600000) / 60000);
-  const seconds = Math.floor((timeMs % 60000) / 1000);
-  const ms = Math.floor(timeMs % 1000);
+  if (cfg.h) {
+    hours = Math.floor(rem / 3600000);
+    rem %= 3600000;
+  }
+  if (cfg.n) {
+    minutes = Math.floor(rem / 60000);
+    rem %= 60000;
+  }
+  if (cfg.s) {
+    seconds = Math.floor(rem / 1000);
+    rem %= 1000;
+  }
+  if (cfg.f) {
+    ms = Math.floor(rem);
+  }
 
   const dateParts = [];
   if (cfg.y) dateParts.push(`${years} г.`);
@@ -886,13 +905,18 @@ function formatCountdown(targetStr, cfgOverride = null) {
   const timeParts = [];
   if (cfg.h) timeParts.push(pad2(hours));
   if (cfg.n) timeParts.push(pad2(minutes));
-  if (cfg.s) timeParts.push(pad2(seconds));
-  if (cfg.f) {
-    if (timeParts.length) timeParts[timeParts.length - 1] += "." + pad2(ms, 3);
-    else timeParts.push(pad2(ms, 3));
+  if (cfg.s) {
+    if (cfg.f) {
+      timeParts.push(`${pad2(seconds)}.${pad2(ms, 3)}`);
+    } else {
+      timeParts.push(pad2(seconds));
+    }
+  } else if (cfg.f) {
+    // If seconds disabled but ms enabled, show remaining ms (including seconds)
+    timeParts.push(`${ms} мс`);
   }
 
-  const timeStr = timeParts.length ? timeParts.join(":") : "";
+  const timeStr = timeParts.join(":");
   return [...dateParts, timeStr].filter(Boolean).join(" ") || "0";
 }
 
@@ -960,6 +984,7 @@ function buildTimerCard(item, opts = {}) {
   const badge = opts.badge || theme.badge;
   const animate = opts.animate !== false;
   const animStyle = animate ? `animation-delay:${opts.delay || 0}ms` : `animation:none;`;
+  const favCount = Number(item.fav_count || 0);
 
   let actions = "";
   if (isPreset) {
@@ -977,8 +1002,11 @@ function buildTimerCard(item, opts = {}) {
       ${renderParticles(theme)}
       <div class="card-content">
         <div class="card-top">
-          <span class="card-badge">${badge}</span>
-          ${!isPreset && fav ? '<span class="card-badge">⭐ В избранном</span>' : ''}
+          <div class="card-badges">
+            <span class="card-badge">${badge}</span>
+            ${!isPreset && fav ? '<span class="card-badge">⭐ В избранном</span>' : ''}
+          </div>
+          ${favCount > 0 ? `<span class="card-badge">⭐ ${favCount}</span>` : ''}
         </div>
         <div class="card-title">${item.title}</div>
         <div class="card-date">${formatDateRu(item.target_date)}</div>
@@ -1017,37 +1045,74 @@ function renderHome(animate = true) {
 function renderSearch(animate = true) {
   const q = (document.getElementById("search-input").value || "").toLowerCase().trim();
   const container = document.getElementById("search-results");
-  const favTitles = new Set(state.timers.filter(t => t.is_favorite).map(t => t.title));
 
-  const filtered = state.presets.filter(p =>
-    !q || p.title.toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q)
-  );
+  const userTitleSet = new Set(state.timers.map(t => (t.title || "").toLowerCase()));
+  const items = [];
 
-  if (!filtered.length) {
+  // Add user timers
+  for (const t of state.timers) {
+    if (q && !t.title.toLowerCase().includes(q)) continue;
+    items.push({
+      ...t,
+      source: "favorite",
+      is_user: true,
+    });
+  }
+
+  // Add presets (skip if user already has timer with same title)
+  for (const p of state.presets) {
+    if (userTitleSet.has((p.title || "").toLowerCase())) continue;
+    if (q && !p.title.toLowerCase().includes(q) && !(p.category || "").toLowerCase().includes(q)) continue;
+    items.push({
+      ...p,
+      source: "preset",
+      is_user: false,
+    });
+  }
+
+  // Sort: user favorites first, then global fav_count desc, then by target_date asc
+  items.sort((a, b) => {
+    const aFavUser = (a.is_user && a.is_favorite) ? 1 : 0;
+    const bFavUser = (b.is_user && b.is_favorite) ? 1 : 0;
+    if (aFavUser !== bFavUser) return bFavUser - aFavUser;
+    const aCount = Number(a.fav_count || 0);
+    const bCount = Number(b.fav_count || 0);
+    if (aCount !== bCount) return bCount - aCount;
+    return new Date(a.target_date).getTime() - new Date(b.target_date).getTime();
+  });
+
+  if (!items.length) {
     container.innerHTML = `<div class="empty-state">Ничего не найдено</div>`;
     return;
   }
 
-  container.innerHTML = filtered.map((p, i) => {
-    const theme = getTheme(p.title, p.category);
-    const inFav = favTitles.has(p.title);
-    const animStyle = animate ? `animation-delay:${i * 50}ms` : `animation:none;`;
-    return `
-      <div class="gift-card ${theme.cls}" style="${animStyle}">
-        ${renderParticles(theme)}
-        <div class="card-content">
-          <div class="card-top"><span class="card-badge">${theme.badge}</span></div>
-          <div class="card-title" style="font-size:18px;">${p.title}</div>
-          <div class="card-date">${formatDateRu(p.target_date)}</div>
-          <div class="countdown small" data-target="${p.target_date}">${formatCountdown(p.target_date)}</div>
-          <div class="card-actions">
-            ${inFav
-              ? `<button class="on-card-btn" disabled style="opacity:0.7;">Уже в избранном</button>`
-              : `<button class="on-card-btn" onclick="addPreset(${p.id}, this)">⭐ Добавить в избранное</button>`}
+  container.innerHTML = items.map((item, i) => {
+    if (item.source === "preset") {
+      const theme = getTheme(item.title, item.category);
+      const animStyle = animate ? `animation-delay:${Math.min(i, 10) * 40}ms` : `animation:none;`;
+      const favCount = Number(item.fav_count || 0);
+      return `
+        <div class="gift-card ${theme.cls}" style="${animStyle}">
+          ${renderParticles(theme)}
+          <div class="card-content">
+            <div class="card-top">
+              <div class="card-badges">
+                <span class="card-badge">${theme.badge}</span>
+              </div>
+              ${favCount > 0 ? `<span class="card-badge">⭐ ${favCount}</span>` : ''}
+            </div>
+            <div class="card-title" style="font-size:18px;">${item.title}</div>
+            <div class="card-date">${formatDateRu(item.target_date)}</div>
+            <div class="countdown small" data-target="${item.target_date}">${formatCountdown(item.target_date)}</div>
+            <div class="card-actions">
+              <button class="on-card-btn" onclick="addPreset(${item.id}, this)">⭐ Добавить в избранное</button>
+            </div>
           </div>
         </div>
-      </div>
-    `;
+      `;
+    } else {
+      return buildTimerCard(item, { delay: Math.min(i, 10) * 40, animate });
+    }
   }).join("");
 }
 
@@ -1058,7 +1123,7 @@ function renderMyTimers(animate = true) {
     return;
   }
   container.innerHTML = state.timers
-    .map((t, i) => buildTimerCard(t, { delay: i * 50, animate }))
+    .map((t, i) => buildTimerCard(t, { delay: Math.min(i, 10) * 50, animate }))
     .join("");
 }
 
