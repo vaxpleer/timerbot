@@ -85,8 +85,12 @@ async def trigger_bug_report_from_webapp(user_id: int):
     await register_or_update_user(user_id, None)
     if bot:
         key = StorageKey(bot_id=bot.id, chat_id=user_id, user_id=user_id)
-        await dp.fsm.set_state(key, BugReportState.waiting_text)
-        await bot.send_message(user_id, "🐞 Опиши баг одним сообщением — я передам автору.")
+        ctx = FSMContext(storage=dp.storage, key=key)
+        await ctx.set_state(BugReportState.waiting_text)
+        try:
+            await bot.send_message(user_id, "🐞 Опиши баг одним сообщением — я передам автору.")
+        except Exception as e:
+            logging.warning("Не удалось отправить сообщение для баг-репорта: %s", e)
 
 
 @dp.message(Command("start"))
@@ -194,6 +198,7 @@ async def handle_bug_callback(callback: CallbackQuery):
         await session.commit()
         await session.refresh(report)
         card = bug_card_text(report)
+        report_user_id = report.user_id
 
     msg_text = callback.message.text or ""
     if msg_text.startswith("🐞 Новый баг"):
@@ -208,6 +213,15 @@ async def handle_bug_callback(callback: CallbackQuery):
         list_text, list_kb = await render_bugs_list()
         try:
             await callback.message.edit_text(list_text, reply_markup=list_kb)
+        except Exception:
+            pass
+
+    if new_status == "closed" and bot:
+        try:
+            await bot.send_message(
+                report_user_id,
+                f"✅ Ваш баг-репорт #{report_id} закрыт. Спасибо за обратную связь!"
+            )
         except Exception:
             pass
 
@@ -353,7 +367,6 @@ async def process_reminders():
             sent_set = set(sent)
             changed = False
 
-            # Событие уже наступило
             if t.target_date <= now:
                 if "final" not in sent_set:
                     try:
