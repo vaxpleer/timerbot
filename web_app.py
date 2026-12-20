@@ -147,7 +147,7 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
 
         return {
             "user_id": user_id,
-            "time_format": (user.time_format if user and user.time_format else "dhms"),
+            "time_format": (user.time_format if user and user.time_format else "dhns"),
             "timers": [serialize_timer(t) for t in timers],
             "favorites": [serialize_timer(t) for t in timers if t.is_favorite],
             "presets": [serialize_preset(p) for p in presets],
@@ -158,7 +158,7 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
     async def api_get_settings(user_id: int = Depends(get_user_id)):
         async with SessionLocal() as session:
             user = await session.get(User, user_id)
-            return {"time_format": (user.time_format if user and user.time_format else "dhms")}
+            return {"time_format": (user.time_format if user and user.time_format else "dhns")}
 
     @app.patch("/api/settings")
     async def api_update_settings(body: SettingsUpdate, user_id: int = Depends(get_user_id)):
@@ -170,7 +170,7 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
             if body.time_format:
                 user.time_format = body.time_format
             await session.commit()
-            return {"ok": True, "time_format": user.time_format or "dhms"}
+            return {"ok": True, "time_format": user.time_format or "dhns"}
 
     @app.get("/api/search")
     async def api_search(q: str = "", user_id: int = Depends(get_user_id)):
@@ -304,9 +304,24 @@ def create_app(bot: Bot, bot_token: str, dp: Dispatcher, on_trigger_error=None) 
                 prices=[LabeledPrice(label="Звёзды", amount=50)],
             )
             await log_event("donate_click", user_id, "webapp")
-        except Exception as e:
-            logging.exception("Donate error: %s", e)
-            raise HTTPException(status_code=500, detail="Не удалось отправить счёт")
+        except Exception as e1:
+            logging.exception("Donate error (provider_token=''): %s", e1)
+            try:
+                await bot.send_invoice(
+                    chat_id=user_id,
+                    title="Поддержка автора",
+                    description="Спасибо за поддержку! ❤️",
+                    payload="author_donate",
+                    currency="XTR",
+                    prices=[LabeledPrice(label="Звёзды", amount=50)],
+                )
+                await log_event("donate_click", user_id, "webapp")
+            except Exception as e2:
+                logging.exception("Donate error (fallback): %s", e2)
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Не удалось отправить счёт: {e1} | {e2}"
+                )
         return {"ok": True}
 
     app.mount("/", StaticFiles(directory="webapp", html=True), name="webapp")
