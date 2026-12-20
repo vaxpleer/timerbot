@@ -754,7 +754,7 @@ function formatSummary(cfg) {
 /* ---------- THEMES ---------- */
 function getTheme(title = "", category = "") {
   const t = (title + " " + category).toLowerCase();
-  if (/новый год|рождеств|старый новый|new year|christmas|2027/.test(t)) {
+  if (/новый год|рождеств|старый новый|new year|christmas/.test(t)) {
     return { cls: "theme-newyear", particles: ["❄️", "❄", "✨"], badge: "🎄 Новый год" };
   }
   if (/9 мая|победа|may 9/.test(t)) {
