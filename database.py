@@ -3,7 +3,7 @@ import ssl
 from datetime import datetime, timezone, timedelta
 
 from sqlalchemy import (
-    BigInteger, String, DateTime, Boolean, Integer, Text, select, func, text
+    BigInteger, String, DateTime, Boolean, Integer, Text, select, text
 )
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -126,25 +126,65 @@ async def init_db():
                 except Exception:
                     pass
 
-    # Предустановленные праздники в МСК
     presets_data = [
-        ("Новый год 2027", "Праздник", datetime(2027, 1, 1, 0, 0, tzinfo=MSK)),
-        ("День защитника Отечества", "Праздник", datetime(2027, 2, 23, 0, 0, tzinfo=MSK)),
-        ("Международный женский день", "Праздник", datetime(2027, 3, 8, 0, 0, tzinfo=MSK)),
-        ("Праздник Весны и Труда", "Праздник", datetime(2027, 5, 1, 0, 0, tzinfo=MSK)),
-        ("День Победы", "Праздник", datetime(2027, 5, 9, 0, 0, tzinfo=MSK)),
-        ("День знаний", "Праздник", datetime(2027, 9, 1, 0, 0, tzinfo=MSK)),
+        # Праздники
+        ("Новый год 2027", "Праздник", datetime(2027, 1, 1, 0, 0, tzinfo=MSK), "Главный праздник года"),
+        ("Рождество Христово", "Праздник", datetime(2027, 1, 7, 0, 0, tzinfo=MSK), "Православное Рождество"),
+        ("Старый Новый год", "Праздник", datetime(2027, 1, 14, 0, 0, tzinfo=MSK), "Встреча Нового года по юлианскому календарю"),
+        ("День святого Валентина", "Праздник", datetime(2027, 2, 14, 0, 0, tzinfo=MSK), "День всех влюблённых"),
+        ("День защитника Отечества", "Праздник", datetime(2027, 2, 23, 0, 0, tzinfo=MSK), "23 февраля"),
+        ("Масленица 2027", "Праздник", datetime(2027, 3, 8, 0, 0, tzinfo=MSK), "Проводы зимы"),
+        ("Международный женский день", "Праздник", datetime(2027, 3, 8, 0, 0, tzinfo=MSK), "8 Марта"),
+        ("День смеха", "Праздник", datetime(2027, 4, 1, 0, 0, tzinfo=MSK), "1 апреля"),
+        ("День космонавтики", "Праздник", datetime(2027, 4, 12, 0, 0, tzinfo=MSK), "12 апреля"),
+        ("Праздник Весны и Труда", "Праздник", datetime(2027, 5, 1, 0, 0, tzinfo=MSK), "1 Мая"),
+        ("День Победы", "Праздник", datetime(2027, 5, 9, 0, 0, tzinfo=MSK), "9 Мая"),
+        ("День России", "Праздник", datetime(2027, 6, 12, 0, 0, tzinfo=MSK), "12 июня"),
+        ("День знаний", "Праздник", datetime(2027, 9, 1, 0, 0, tzinfo=MSK), "1 Сентября"),
+        ("День программиста", "Праздник", datetime(2027, 9, 13, 0, 0, tzinfo=MSK), "256-й день года"),
+        ("Хэллоуин", "Праздник", datetime(2027, 10, 31, 0, 0, tzinfo=MSK), "Ночь на 1 ноября"),
+        ("День народного единства", "Праздник", datetime(2027, 11, 4, 0, 0, tzinfo=MSK), "4 ноября"),
+
+        # Распродажи и фестивали
+        ("VK Fest 2027", "Фестиваль", datetime(2027, 7, 17, 12, 0, tzinfo=MSK), "Музыкальный фестиваль VK"),
+        ("Comic Con Russia 2027", "Фестиваль", datetime(2027, 9, 24, 10, 0, tzinfo=MSK), "Фестиваль гик-культуры и комиксов"),
+        ("ИгроМир 2027", "Фестиваль", datetime(2027, 11, 11, 10, 0, tzinfo=MSK), "Выставка видеоигр и интерактивных развлечений"),
+        ("gamescom 2027", "Фестиваль", datetime(2027, 8, 25, 10, 0, tzinfo=MSK), "Крупнейшая игровая выставка в Кёльне"),
+        ("Tokyo Game Show 2027", "Фестиваль", datetime(2027, 9, 23, 10, 0, tzinfo=MSK), "Игровая выставка в Токио"),
+        ("Black Friday 2027", "Распродажа", datetime(2027, 11, 26, 0, 0, tzinfo=MSK), "Чёрная пятница"),
+        ("Киберпонедельник 2027", "Распродажа", datetime(2027, 11, 29, 0, 0, tzinfo=MSK), "Онлайн-распродажа после Чёрной пятницы"),
+
+        # Презентации брендов
+        ("Samsung Galaxy Unpacked (зима 2027)", "Презентация", datetime(2027, 1, 26, 20, 0, tzinfo=MSK), "Презентация Samsung Galaxy S27"),
+        ("Xiaomi Global Launch 2027", "Презентация", datetime(2027, 2, 28, 15, 0, tzinfo=MSK), "Презентация новых смартфонов Xiaomi"),
+        ("Nintendo Direct 2027", "Презентация", datetime(2027, 2, 10, 17, 0, tzinfo=MSK), "Презентация игр Nintendo"),
+        ("Huawei Pura / Mate Launch 2027", "Презентация", datetime(2027, 3, 20, 16, 0, tzinfo=MSK), "Презентация Huawei"),
+        ("Google I/O 2027", "Презентация", datetime(2027, 5, 18, 20, 0, tzinfo=MSK), "Конференция Google для разработчиков"),
+        ("Sony PlayStation Showcase 2027", "Презентация", datetime(2027, 6, 4, 23, 0, tzinfo=MSK), "Презентация игр PlayStation"),
+        ("Apple WWDC 2027", "Презентация", datetime(2027, 6, 8, 20, 0, tzinfo=MSK), "Конференция Apple для разработчиков"),
+        ("Xbox Games Showcase 2027", "Презентация", datetime(2027, 6, 13, 20, 0, tzinfo=MSK), "Презентация игр Xbox"),
+        ("Samsung Galaxy Unpacked (лето 2027)", "Презентация", datetime(2027, 7, 27, 16, 0, tzinfo=MSK), "Презентация Galaxy Z Fold/Flip 8"),
+        ("Apple Event (осень 2027)", "Презентация", datetime(2027, 9, 14, 20, 0, tzinfo=MSK), "Презентация iPhone 19"),
+        ("The International 2027 (Dota 2)", "Киберспорт", datetime(2027, 9, 15, 12, 0, tzinfo=MSK), "Главный турнир по Dota 2"),
+        ("Олимпийские игры 2028", "Спорт", datetime(2028, 7, 14, 20, 0, tzinfo=MSK), "Летние Олимпийские игры в Лос-Анджелесе"),
     ]
+
     async with SessionLocal() as session:
-        for title, category, target in presets_data:
+        for title, category, target, desc in presets_data:
             existing = (
                 await session.execute(select(EventPreset).where(EventPreset.title == title))
             ).scalars().first()
             if existing:
                 existing.target_date = target
                 existing.category = category
+                existing.description = desc
             else:
-                session.add(EventPreset(title=title, category=category, target_date=target))
+                session.add(EventPreset(
+                    title=title,
+                    category=category,
+                    target_date=target,
+                    description=desc,
+                ))
         await session.commit()
 
 
