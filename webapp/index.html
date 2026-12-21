@@ -824,9 +824,37 @@ function pad2(n, len = 2) {
   return String(Math.max(0, Math.floor(n))).padStart(len, "0");
 }
 
-function formatCountdown(targetStr, cfgOverride = null) {
+function getTargetMs(targetStr, isPreset = false) {
+  if (!isPreset || typeof targetStr !== "string") {
+    return new Date(targetStr).getTime();
+  }
+  let mskMs = null;
+  if (/[T ]00:00:00(\.0+)?\+03:00$/.test(targetStr)) {
+    mskMs = new Date(targetStr).getTime() + 3 * 3600 * 1000;
+  } else if (/T21:00:00(\.0+)?(Z|\+00:?00)$/.test(targetStr)) {
+    mskMs = new Date(targetStr).getTime() + 3 * 3600 * 1000;
+  } else {
+    const dt = new Date(targetStr);
+    if (!isNaN(dt.getTime())) {
+      const msk = new Date(dt.getTime() + 3 * 3600 * 1000);
+      if (msk.getUTCHours() === 0 && msk.getUTCMinutes() === 0 && msk.getUTCSeconds() === 0) {
+        mskMs = msk.getTime();
+      }
+    }
+  }
+  if (mskMs !== null && !isNaN(mskMs)) {
+    const msk = new Date(mskMs);
+    const y = msk.getUTCFullYear();
+    const m = msk.getUTCMonth();
+    const d = msk.getUTCDate();
+    return new Date(y, m, d, 0, 0, 0, 0).getTime();
+  }
+  return new Date(targetStr).getTime();
+}
+
+function formatCountdown(targetStr, cfgOverride = null, isPreset = false) {
   const cfg = cfgOverride || state.timeFormatCfg || parseTimeFormat(state.timeFormat);
-  const target = new Date(targetStr).getTime();
+  const target = getTargetMs(targetStr, isPreset);
   const nowMs = Date.now();
   const diff = target - nowMs;
   if (isNaN(target)) return "—";
@@ -840,7 +868,6 @@ function formatCountdown(targetStr, cfgOverride = null) {
   let years = 0;
   let months = 0;
 
-  // 1. Years (if active)
   if (cfg.y) {
     years = tDate.getFullYear() - base.getFullYear();
     let test = addMonthsClamped(base, years * 12);
@@ -851,7 +878,6 @@ function formatCountdown(targetStr, cfgOverride = null) {
     base = test;
   }
 
-  // 2. Months (if active; if years disabled, months include total months)
   if (cfg.m) {
     const baseBeforeMonths = base;
     let approx = (tDate.getFullYear() - baseBeforeMonths.getFullYear()) * 12
@@ -867,7 +893,6 @@ function formatCountdown(targetStr, cfgOverride = null) {
     base = test;
   }
 
-  // Remaining milliseconds cascades down through active units
   let rem = Math.max(0, target - base.getTime());
 
   let weeks = 0, days = 0, hours = 0, minutes = 0, seconds = 0, ms = 0;
@@ -912,7 +937,6 @@ function formatCountdown(targetStr, cfgOverride = null) {
       timeParts.push(pad2(seconds));
     }
   } else if (cfg.f) {
-    // If seconds disabled but ms enabled, show remaining ms (including seconds)
     timeParts.push(`${ms} мс`);
   }
 
@@ -920,9 +944,10 @@ function formatCountdown(targetStr, cfgOverride = null) {
   return [...dateParts, timeStr].filter(Boolean).join(" ") || "0";
 }
 
-function formatDateRu(iso) {
+function formatDateRu(iso, isPreset = false) {
   try {
-    return new Date(iso).toLocaleString("ru-RU", {
+    const ms = getTargetMs(iso, isPreset);
+    return new Date(ms).toLocaleString("ru-RU", {
       day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit"
     });
@@ -931,7 +956,8 @@ function formatDateRu(iso) {
 
 function updateCountdowns() {
   document.querySelectorAll("[data-target]").forEach(el => {
-    el.textContent = formatCountdown(el.dataset.target);
+    const isPreset = el.dataset.preset === "1";
+    el.textContent = formatCountdown(el.dataset.target, null, isPreset);
   });
 }
 
@@ -953,7 +979,7 @@ function reminderSummary(cfg) {
     return `⏰ Каждые ${m} мин.`;
   }
   if (cfg.type === "once") {
-    return `⏰ Один раз: ${cfg.at ? formatDateRu(cfg.at) : "—"}`;
+    return `⏰ Один раз: ${cfg.at ? formatDateRu(cfg.at, false) : "—"}`;
   }
   if (cfg.type === "before") {
     const offsets = cfg.offsets || [];
@@ -1009,8 +1035,8 @@ function buildTimerCard(item, opts = {}) {
           ${favCount > 0 ? `<span class="card-badge">⭐ ${favCount}</span>` : ''}
         </div>
         <div class="card-title">${item.title}</div>
-        <div class="card-date">${formatDateRu(item.target_date)}</div>
-        <div class="countdown ${countdownClass}" data-target="${item.target_date}">${formatCountdown(item.target_date)}</div>
+        <div class="card-date">${formatDateRu(item.target_date, isPreset)}</div>
+        <div class="countdown ${countdownClass}" data-target="${item.target_date}" data-preset="${isPreset ? "1" : "0"}">${formatCountdown(item.target_date, null, isPreset)}</div>
         ${!isPreset && item.reminder_config ? `<div class="card-date" style="opacity:0.92;">${reminderSummary(item.reminder_config)}</div>` : ''}
         <div class="card-actions">${actions}</div>
       </div>
@@ -1049,7 +1075,6 @@ function renderSearch(animate = true) {
   const userTitleSet = new Set(state.timers.map(t => (t.title || "").toLowerCase()));
   const items = [];
 
-  // Add user timers
   for (const t of state.timers) {
     if (q && !t.title.toLowerCase().includes(q)) continue;
     items.push({
@@ -1059,7 +1084,6 @@ function renderSearch(animate = true) {
     });
   }
 
-  // Add presets (skip if user already has timer with same title)
   for (const p of state.presets) {
     if (userTitleSet.has((p.title || "").toLowerCase())) continue;
     if (q && !p.title.toLowerCase().includes(q) && !(p.category || "").toLowerCase().includes(q)) continue;
@@ -1070,7 +1094,6 @@ function renderSearch(animate = true) {
     });
   }
 
-  // Sort: user favorites first, then global fav_count desc, then by target_date asc
   items.sort((a, b) => {
     const aFavUser = (a.is_user && a.is_favorite) ? 1 : 0;
     const bFavUser = (b.is_user && b.is_favorite) ? 1 : 0;
@@ -1102,8 +1125,8 @@ function renderSearch(animate = true) {
               ${favCount > 0 ? `<span class="card-badge">⭐ ${favCount}</span>` : ''}
             </div>
             <div class="card-title" style="font-size:18px;">${item.title}</div>
-            <div class="card-date">${formatDateRu(item.target_date)}</div>
-            <div class="countdown small" data-target="${item.target_date}">${formatCountdown(item.target_date)}</div>
+            <div class="card-date">${formatDateRu(item.target_date, true)}</div>
+            <div class="countdown small" data-target="${item.target_date}" data-preset="1">${formatCountdown(item.target_date, null, true)}</div>
             <div class="card-actions">
               <button class="on-card-btn" onclick="addPreset(${item.id}, this)">⭐ Добавить в избранное</button>
             </div>
@@ -1143,7 +1166,7 @@ function renderFormatSheet() {
   const body = document.getElementById("sheet-body");
   const cfg = state.formatDraft || state.timeFormatCfg;
   const sampleTarget = new Date(Date.now() + 12 * 86400000 + 5 * 3600000 + 22 * 60000 + 10000).toISOString();
-  const preview = formatCountdown(sampleTarget, cfg);
+  const preview = formatCountdown(sampleTarget, cfg, false);
 
   const calRows = UNIT_DEFS.slice(0, 4).map(u => fmtRowHtml(u, cfg[u.key])).join("");
   const timeRows = UNIT_DEFS.slice(4).map(u => fmtRowHtml(u, cfg[u.key])).join("");
